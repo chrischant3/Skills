@@ -719,3 +719,27 @@ def test_list_skip_evals_never_reads_the_evals_folder(tmp_path, capsys):
 def test_list_output_is_valid_json_with_a_folder_of_no_personas(tmp_path, capsys):
     code, out = _list(capsys, tmp_path)
     assert code == 0 and json.loads(out) == {"personas": [], "skipped": []}
+
+
+# --- Shipped files -----------------------------------------------------------
+
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATE_FOLDER = ROOT / "skills" / "orchestrator" / "assets" / "persona-template"
+README = ROOT / "README.md"
+
+
+def test_template_folder_passes_lint_with_no_errors_or_warnings():
+    assert pt.lint_folders([TEMPLATE_FOLDER]) == []
+
+
+def test_template_folder_holds_a_persona_and_its_evals():
+    assert sorted(p.relative_to(TEMPLATE_FOLDER).as_posix() for p in TEMPLATE_FOLDER.rglob("*") if p.is_file()) == [
+        "evals/example-persona.json", "example-persona.md"]
+
+
+def test_readme_example_persona_passes_the_persona_file_rules():
+    readme = README.read_text(encoding="utf-8")
+    heading = readme.index("Example: `agents/impatient-repeat-buyer.md`")
+    start = readme.index("```markdown\n", heading) + len("```markdown\n")
+    end = readme.index("\n```\n", start)
+    assert pt.lint_persona_text(readme[start:end] + "\n", Path("agents/impatient-repeat-buyer.md")) == []

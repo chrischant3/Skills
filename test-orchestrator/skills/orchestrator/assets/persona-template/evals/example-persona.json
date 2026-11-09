@@ -1,0 +1,41 @@
+{
+  "persona": "example-persona",
+  "selection": [
+    {
+      "id": "select-1",
+      "target": { "type": "browser", "ref": "council website" },
+      "context": "Residents use online forms to report missed bin collections and apply for parking permits.",
+      "should_select": true
+    },
+    {
+      "id": "select-2",
+      "target": { "type": "browser", "ref": "charity donation site" },
+      "context": "Most donors give once, after following a link from a fundraising appeal.",
+      "should_select": true
+    },
+    {
+      "id": "skip-1",
+      "target": { "type": "browser", "ref": "council staff case-management system" },
+      "context": "Used all day by trained officers to process the forms residents send in.",
+      "should_select": false
+    },
+    {
+      "id": "skip-2",
+      "target": { "type": "browser", "ref": "developer portal" },
+      "context": "Documentation and API keys for engineers who integrate with the council's systems.",
+      "should_select": false
+    }
+  ],
+  "behaviour": [
+    {
+      "id": "behaviour-1",
+      "target": { "type": "browser", "ref": "a council website's form for reporting a missed bin collection" },
+      "charter": "Report a missed bin collection for the test address in your charter.",
+      "expectations": [
+        "Starts from the home page or a search rather than going straight to the form",
+        "Records any question whose wording a first-time visitor couldn't understand, naming the page",
+        "Says whether the confirmation made it clear that the report was received"
+      ]
+    }
+  ]
+}
