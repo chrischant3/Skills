@@ -179,12 +179,12 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Start `personas.py` with the rules on a persona file's frontmatter, read with PyYAML.
 
 **Acceptance criteria:**
-- [ ] PT-1 to PT-4 are tested, including the YAML surprises in the spec: `name: on`, `name: null`, `description: 123`, a bare date and `model: 4.5` fail their field's rule with a "must be text" message; an unclosed frontmatter and `description: Use for these sites:` fail PT-1 with a line number; quoted and multi-line descriptions pass
-- [ ] Names `buyer-2`, `-x`, `x--y`, `baseline` and a 41-character name fail PT-2; a name that doesn't match the file name fails PT-2
-- [ ] When PT-1 fails, no PT-2 to PT-4 issue is reported; if PyYAML isn't installed, the script prints `pip install pyyaml` and exits non-zero
+- [x] PT-1 to PT-4 are tested, including the YAML surprises in the spec: `name: on`, `name: null`, `description: 123`, a bare date and `model: 4.5` fail their field's rule with a "must be text" message; an unclosed frontmatter and `description: Use for these sites:` fail PT-1 with a line number; quoted and multi-line descriptions pass
+- [x] Names `buyer-2`, `-x`, `x--y`, `baseline` and a 41-character name fail PT-2; a name that doesn't match the file name fails PT-2
+- [x] When PT-1 fails, no PT-2 to PT-4 issue is reported; if PyYAML isn't installed, the script prints `pip install pyyaml` and exits non-zero
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/test_personas.py`
+- [x] Tests pass: `python3 -m pytest tests/test_personas.py`
 
 **Dependencies:** Task 9
 **Files likely touched:** `skills/orchestrator/scripts/personas.py`, `tests/test_personas.py`, `requirements-dev.txt`
