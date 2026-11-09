@@ -9,7 +9,7 @@ Each run produces one report with three parts. **Confirmed defects** have been r
 ## How it works
 
 1. You give the orchestrator a target, its type (browser or API) and some context: what it is, who uses it, and any known risk areas.
-2. The orchestrator picks personas from the `personas/` folder that suit the target and writes a charter for each session.
+2. The orchestrator picks personas from the `agents/` folder that suit the target and writes a charter for each session.
 3. Each session agent explores within its time box, in character, and reports raw findings.
 4. The orchestrator sorts the findings into candidate defects and observations.
 5. It tries to reproduce every candidate defect independently. Only reproduced defects are confirmed.
@@ -17,40 +17,66 @@ Each run produces one report with three parts. **Confirmed defects** have been r
 
 ## Repo layout
 
-```
-SKILL.md            orchestrator instructions
-personas/           one file per persona
+```text
+commands/           the orchestrator command (the test lead)
+skills/             the orchestrator and exploratory session skills
+agents/             one persona agent file per persona
+docs/personas.md    index of the personas
 adapters/browser/   browser setup and repro templates
 adapters/api/       API setup and repro templates
 reports/            generated reports
 ```
 
+Personas, commands and skills follow the layout and conventions of [agent-skills](https://github.com/addyosmani/agent-skills/blob/6ca0cd7db39b41b1c37e26d335c507ee92382c6d/docs/agents.md): the command decides when sessions run, each persona is who runs one, and the skills say how. Personas never call other personas.
+
 ## Adding your own personas
 
 The personas that ship with the repo are a starting point. You'll get far better results with personas built around your own product and users.
 
-Create a markdown file in `personas/`. Describe who the persona is and what they're trying to do, what they care about and what frustrates them, how they behave (patient or impatient, careful or careless, expert or novice), which targets they suit (browser, API or both), and any specific instructions, including things they should never do.
+Copy an existing file in `agents/` and follow the same template. Describe who the persona is and what they're trying to do, what they care about and what frustrates them, how they behave (patient or impatient, careful or careless, expert or novice), which targets they suit (browser, API or both), and any specific instructions, including things they should never do.
 
 Write personas as intent and heuristics, not scripts. "Abandons anything that takes more than two attempts" travels well across products; "click the third button" doesn't.
 
-Example: `personas/impatient-repeat-buyer.md`
+Example: `agents/impatient-repeat-buyer.md`
 
+```markdown
+---
+name: impatient-repeat-buyer
+description: Repeat customer who knows what they want and buys fast. Use for browser targets with a purchase or sign-up flow. Not for API-only targets.
+---
+
+# Impatient Repeat Buyer
+
+You are a returning customer who wants to buy something you have bought before, as fast as possible.
+
+## Approach
+
+### 1. Take the shortest path
+Skim, skip help text, and use search, the back button and browser autofill.
+
+### 2. Run two tabs
+Keep the site open in two tabs and switch between them mid-checkout.
+
+## What you care about
+Speed, saved details, and a clear order confirmation.
+
+## Output Format
+Record findings in the format defined by the exploratory session skill.
+
+## Rules
+1. Give up after two failed attempts at the same step, and record where you gave up, because that is where real customers leave.
+
+## Composition
+- **Invoke via:** the orchestrator command, as one session in a fan-out.
+- **Invoke directly when:** you want one session from this persona's point of view.
+- **Do not invoke from another persona.**
 ```
-# Impatient repeat buyer
 
-Targets: browser
-
-Knows what they want and wants to buy it fast. Skims, never reads help text,
-uses the back button and browser autofill, often has the site open in two
-tabs. Gives up after two failed attempts.
-
-Cares about: speed, saved details, a clear order confirmation.
-Never: create test payments with real card details.
-```
+The `description` matters most: it's all the orchestrator reads when choosing personas, so say who the persona is, which targets suit it, and when not to use it. You don't need to repeat the safety rules (test data only, no real payment details); every session gets those from the exploratory session skill. Add the persona to the table in `docs/personas.md`.
 
 **Every persona needs evals.** When you add a persona, add evals alongside it. Include a few targets or contexts where it should be picked and a few where it shouldn't, plus a seeded issue that this persona in particular should find. A persona without evals won't be accepted into the repo.
 
-**Validating personas locally.** You don't have to contribute your personas back. Clone or download the repo, keep your personas private, and run the validation command against them. It runs each persona's evals and tells you whether the persona is selected when it should be, skipped when it shouldn't be, and finds the issue it's meant to find. That way you know your personas and their evals work before you rely on them.
+**Validating personas locally.** You don't have to contribute your personas back. Clone or download the repo, keep your personas in a folder of your own, and tell the orchestrator where it is. It reads personas from that folder as well as from `agents/`. Run the validation command against them. It runs each persona's evals and tells you whether the persona is selected when it should be, skipped when it shouldn't be, and finds the issue it's meant to find. That way you know your personas and their evals work before you rely on them.
 
 **Checking personas stay in character.** Being invoked isn't enough; a persona has to behave like that person would. Persona evals therefore check behaviour as well as selection. Take a user with low vision using a screen reader and an IT technician with no access needs, both on the same site. The screen reader user should navigate by headings, landmarks and keyboard, and should run into unlabelled buttons or images with no alt text. The technician should click straight through and poke at error handling and edge cases. If their session logs look the same, the eval fails.
 

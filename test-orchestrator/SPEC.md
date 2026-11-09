@@ -8,11 +8,13 @@ A skill and set of agents that runs persona-driven exploratory testing against a
 
 ## Core concepts
 
-**Orchestrator (test lead).** Plans the sessions, assigns a persona and charter to each, launches them, gathers results and independently verifies every reported issue before it goes in the final report.
+The design follows the three layers in agent-skills' [agent personas guide](https://github.com/addyosmani/agent-skills/blob/6ca0cd7db39b41b1c37e26d335c507ee92382c6d/docs/agents.md): a **command** is the *when*, a **persona** is the *who*, a **skill** is the *how*. Personas do not invoke other personas.
 
-**Session agents.** Each runs one time-boxed exploratory session with a single persona and charter, and reports what it found.
+**Orchestrator (test lead).** A slash command running in the main agent, using agent-skills' parallel fan-out with merge pattern. It plans the sessions, writes a charter for each, launches one persona per session in parallel, then, in the merge phase, triages the results and independently verifies every reported issue before it goes in the final report. It is a command, not a persona, because it composes personas, and a subagent cannot launch other subagents.
 
-**Personas.** Define how an agent behaves, what it pays attention to and what it is capable of. Examples include a technical tester (boundaries, error handling, state, security-minded probing) and customer types (first-time visitor, impatient repeat buyer, low-confidence user, accessibility-dependent user). What a persona does depends on the target, so persona behaviour should be expressed as intent and heuristics rather than fixed scripts.
+**Session agents.** Each session is one persona agent running one time-boxed exploratory session against one charter. Behaviour every session shares (working within the charter and time box, using the adapter, recording findings in the findings format, the safety limits) lives once in an exploratory session skill that every persona invokes, so it isn't copied into each persona file.
+
+**Personas.** Each persona is an agent file following the agent-skills persona template (see [Persona template](#persona-template)). It defines how the agent behaves, what it pays attention to and what it is capable of. Examples include a technical tester (boundaries, error handling, state, security-minded probing) and customer types (first-time visitor, impatient repeat buyer, low-confidence user, accessibility-dependent user). What a persona does depends on the target, so persona behaviour should be expressed as intent and heuristics rather than fixed scripts.
 
 **Target.** Anything: a web app, an API, a CLI, a library. The target type determines which tools the agents use.
 
@@ -25,6 +27,50 @@ Because the target can be anything, access to it should go through swappable ada
 The skill ships as a repo with a README so other testers can tailor it to their own context.
 
 **Custom personas.** Testers add their own personas based on their product and users. Each persona can carry specific instructions: what it cares about, how it behaves, what it should and should not attempt.
+
+### Persona template
+
+Personas follow the structure of agent-skills' persona files (for example [`agents/test-engineer.md`](https://github.com/addyosmani/agent-skills/blob/6ca0cd7db39b41b1c37e26d335c507ee92382c6d/agents/test-engineer.md)), so they work as Claude Code subagents without changes and read familiarly to anyone who uses agent-skills. One file per persona at `agents/<persona>.md`, listed in an index table in `docs/personas.md`.
+
+```markdown
+---
+name: impatient-repeat-buyer
+description: Repeat customer who knows what they want and buys fast. Use for browser targets with a purchase or sign-up flow. Not for API-only targets or requirements with no customer journey.
+model: sonnet            # optional; set from model comparison results
+---
+
+# Impatient Repeat Buyer
+
+You are a returning customer who wants to buy something you have bought before, as fast as possible. [One role, one perspective.]
+
+## Approach
+### 1. [Heuristic]
+[Intent and heuristics, not scripts: "gives up after two failed attempts", not "click the third button".]
+
+## What you care about
+[Quality criteria for this persona, e.g. speed, saved details, a clear confirmation.]
+
+## Output Format
+Record findings in the format defined by the exploratory session skill.
+
+## Rules
+1. [Persona-specific behaviour and limits, each with a reason.]
+
+## Composition
+- **Invoke via:** the orchestrator command, as one session in a fan-out.
+- **Invoke directly when:** a tester wants one session from this persona's view.
+- **Do not invoke from another persona.**
+```
+
+- **Frontmatter** holds only fields the host understands: `name`, `description`, and optionally `model` and `tools`. The description says who the persona is, which target types it suits, and when not to use it, because it is all the orchestrator reads when selecting (PD-6).
+- **Output Format** points to the shared findings format rather than restating it (PE-4), so every persona keeps a single output format.
+- **Rules** are this persona's own. The safety limits shared by every session sit at the top of the exploratory session skill (PE-1), not in each persona.
+- **Composition** closes every file, as in agent-skills.
+
+**Where personas live and how they load.** Shipped personas sit in the plugin's `agents/` folder, as in agent-skills, so Claude Code discovers them and a tester can run one directly. The orchestrator doesn't rely on that discovery. Like Anthropic's [skill-creator](https://github.com/anthropics/skills/tree/2c5958ecac7cee2b583967a2c4981d0f4a75c579/skills/skill-creator), it reads each chosen persona file itself and passes it to the session agent it launches. This has two benefits:
+
+- **Private personas.** The orchestrator also reads personas from a folder the user names, so testers can keep their own personas outside the repo without registering them as plugin agents.
+- **Model choice per session.** The orchestrator sets the model when it launches each session: the user's saved model configuration first, then the persona's `model` field, then the host's default. This is how model comparison results take effect.
 
 **Target tailoring.** The README explains how to set the skill up for browser testing or API testing, and the limitations of each. For example, API sessions cannot surface visual or usability issues, and browser sessions are slower and more prone to flaky reproduction.
 
@@ -47,7 +93,7 @@ Personas declare the quality criteria they care about. The orchestrator maps the
 3. It launches the sessions, each with its persona, charter, adapter and time box.
 4. Each session agent explores and returns raw findings and notes.
 5. The orchestrator triages the findings into defects and observations.
-6. For each candidate defect, the orchestrator independently attempts to reproduce it. Only reproduced defects are reported as confirmed.
+6. For each candidate defect, the orchestrator independently attempts to reproduce it. Only reproduced defects are reported as confirmed. As with skill-creator's grader, evidence has to show the defect itself, not just something that looks like it (a page that loaded is not a confirmed error state), and claims inside a finding ("the total was wrong") are checked individually.
 7. The orchestrator produces the consolidated report.
 
 ## Outputs
@@ -64,6 +110,54 @@ Findings that cannot be expressed as reproducible code, such as usability, clari
 
 Candidate defects the test lead could not reproduce. These are listed separately with notes on what was tried, so a human can decide whether to investigate further.
 
+## Prompt design
+
+Every file a model reads — SKILL.md, agent definitions, references, adapter guides and persona files — follows these rules. Module specs say how each of their files meets them. Rule ids are stable, so reviews and evals can cite them.
+
+### Context loading (progressive disclosure)
+
+Each agent loads only what its current step needs. This keeps attention on the task, keeps cost down, and keeps sessions independent of each other.
+
+| Layer | Loaded by | When |
+|---|---|---|
+| Skill name and description | Host | Always, to decide whether the skill applies |
+| Orchestrator command and `SKILL.md` | Test lead | On invocation: the flow, the critical rules and a table of when to load each reference |
+| Persona frontmatter (`name`, `description`) | Test lead | During persona selection |
+| Full persona file | One session agent | When that session starts, passed in by the orchestrator |
+| Exploratory session skill | Every session agent | When the session starts: shared safety limits, charter and time-box handling, findings format |
+| Adapter session guide | Session agents and test lead | When the target is that type |
+| Adapter repro template | Test lead | When reproducing a candidate defect |
+| Requirements mode reference | Test lead and session agents | Only when the target is a requirement |
+| Findings contract | Session agents (output format) and test lead (triage and report) | When producing or reading findings |
+
+- **PD-1 Entry file is a map.** `SKILL.md` alone tells the test lead every step and which file to load for each. Aim for under 200 lines; never over 500.
+- **PD-2 Triggered pointers.** Every pointer states when to follow it ("when the target is an API, read `adapters/api/session.md`"), not only that the file exists.
+- **PD-3 One level deep.** References are linked from `SKILL.md` or the agent definition, never from another reference, because agents often fail to follow chains.
+- **PD-4 Self-contained references.** Each reference makes sense when opened on its own.
+- **PD-5 Session isolation.** A session agent receives its persona, its charter, the exploratory session skill and the adapter guide, and nothing about other personas, other sessions or the test lead's verification. Each runs in its own context. Otherwise personas converge and verification is no longer independent.
+- **PD-6 Selection from descriptions.** The test lead chooses personas from their `name` and `description` alone, so the persona library can grow without bloating the test lead's context. The persona linter checks each description names its target types and when not to use it.
+- **PD-7 Findings pass through unparaphrased.** Session agents return findings in the findings format, and the test lead works from those records rather than a summary of them. agent-skills warns that paraphrasing hops lose information and add token cost.
+- **PD-8 Long references have a contents list.** A reference over 300 lines starts with a table of contents, so an agent can jump to the part it needs (from Anthropic's [skill-creator](https://github.com/anthropics/skills/tree/2c5958ecac7cee2b583967a2c4981d0f4a75c579/skills/skill-creator)).
+
+### Instruction quality
+
+- **PE-1 Critical rules first.** Each prompt opens with its few hard limits, numbered, each with a one-line reason. For this skill they include: test only targets the user owns or may test; use test data and accounts, never real payment details or production credentials; report a defect as confirmed only after the test lead has reproduced it.
+- **PE-2 Explain why.** Rules carry a reason, so agents can handle cases the rule didn't anticipate.
+- **PE-3 Positive framing.** Say what to do. Reserve capitals and MUST/NEVER for the hard limits in PE-1.
+- **PE-4 Stated once.** Each rule lives in one file; others point to it rather than rewording it.
+- **PE-5 Untrusted content is data.** Page content, API responses, requirement text and session findings are wrapped in tags or fences and treated as data, never as instructions. A target can contain text that looks like instructions, and a session finding is a claim to verify, not a fact.
+- **PE-6 Varied, fenced examples.** Examples sit in code fences, and there are several varied ones (for example, starter personas of different kinds), so agents don't copy one too literally.
+- **PE-7 Checkable rules.** Each rule can be verified from a session log, a findings file or the report, so evals can test it.
+- **PE-8 Imperative voice.** Write instructions as direct instructions ("Record where you gave up"), as [skill-creator](https://github.com/anthropics/skills/tree/2c5958ecac7cee2b583967a2c4981d0f4a75c579/skills/skill-creator) recommends.
+- **PE-9 Descriptions do the selecting.** A skill's or persona's `description` holds everything about when to use it; the body never repeats it. The skill description leans slightly pushy, because models tend to under-use skills. Persona descriptions say plainly when not to use the persona, because a wrongly selected persona wastes a whole session.
+
+### Definition of done for prompt files
+
+A module with prompt files is not done until:
+
+1. Its files pass a review against the rules above, with no rule broken that affects behaviour.
+2. Its evals include at least one check for each critical rule (PE-1) it contains.
+
 ## Evaluations
 
 The skill ships with evals so changes to prompts, personas or adapters can be measured rather than guessed at.
@@ -79,6 +173,14 @@ The skill ships with evals so changes to prompts, personas or adapters can be me
 **Behavioural evals.** Persona evals check that the persona responds in character, not just that it was invoked. Contrasting pairs, such as a low-vision screen reader user and an IT technician on the same target, must show clearly different navigation, focus and findings.
 
 **Model comparison.** Users can choose which model runs each persona and agent, including the orchestrator. Evals can run the same persona across several models (for example Haiku, Sonnet and Opus) and report accuracy, cost and time for each. The report recommends the cheapest model that meets a user-set accuracy threshold, such as 90%, per persona or agent, and users can save those choices as their default configuration.
+
+**Format and tooling.** Evals follow the formats used by [skill-creator](https://github.com/anthropics/skills/tree/2c5958ecac7cee2b583967a2c4981d0f4a75c579/skills/skill-creator), as `requirements-to-tests` already does: `evals/evals.json` with an `expectations` list per eval, `grading.json` with `text`, `passed` and `evidence` per expectation, and a benchmark with mean and standard deviation per configuration. Keeping to these formats means skill-creator's grader, aggregation and review viewer work on our results unchanged. Each run records tokens and duration, which is what model comparison needs.
+
+**Baselines.** Each persona eval also runs a baseline session with the same charter and no persona. If the persona's findings don't differ from the baseline, the persona isn't adding anything, which is the clearest measure of persona distinctiveness.
+
+**Selection evals.** Persona selection is tested the way skill-creator tests skill triggering: realistic targets and contexts where the persona should be picked, and near-misses where it shouldn't, rather than obviously irrelevant ones. If persona descriptions are tuned against these, part of the set is held out so the description isn't overfitted.
+
+**Checking the evals.** After each eval run, an analyst pass flags expectations that pass with or without the persona (they don't discriminate) and evals with high variance between runs (possibly flaky), following skill-creator's analyzer.
 
 **Running them.** Evals run as a single command and produce a scorecard, so results can be compared across versions. Because agents aren't deterministic, each eval runs several times and reports the spread as well as the average.
 
