@@ -1208,7 +1208,7 @@ def test_warnings_are_printed_listed_at_the_end_of_the_report_and_do_not_fail_th
     assert "warning FC-9 run.sessions[1].persona_validated:" in capsys.readouterr().out
     report = run.report.read_text(encoding="utf-8")
     assert report.rindex("## ") == report.index("## Build warnings")
-    assert "FC-9 run.sessions[1].persona_validated" in _section(report, "Build warnings")
+    assert "FC-9 `run.sessions[1].persona_validated`" in _section(report, "Build warnings")
 
 
 def test_report_has_no_warnings_section_when_there_are_none(run):
@@ -1253,3 +1253,152 @@ def _make_complete_run(run):
 def test_complete_run_renders_to_the_approved_report(run):
     _make_complete_run(run)
     assert _build_report(run) == APPROVED_REPORT.read_text(encoding="utf-8")
+
+
+# --- Report: untrusted text can't become markup (PE-5) ----------------------
+
+import re  # noqa: E402  (kept beside the only tests that use it)
+
+HOSTILE = (
+    "Click [here](https://evil.example/x) or ![img](https://evil.example/i.png) "
+    "<script>alert(1)</script> <https://angle.example> https://bare.example www.bare.example me@evil.example "
+    "| a | b\n# Injected heading\n```\n`` double ) end"
+)
+# A file name can't hold "/" or a line break, so hostile paths use the rest.
+HOSTILE_NAME = "a](https:evil.example) `x` <b>|!.png"
+
+
+def _visible_markup(report: str) -> str:
+    """What a Markdown renderer would treat as markup: the report minus code and escaped characters.
+
+    Scans left to right as CommonMark does: a backslash escapes the next punctuation character,
+    and a run of backticks opens a code span that only a run of the same length closes.
+    """
+    kept, fence = [], None
+    for line in report.splitlines():
+        if fence:
+            fence = None if line == fence else fence
+        elif re.fullmatch(r"`{3,}", line):
+            fence = line
+        else:
+            kept.append(line)
+    text, out, i = "\n".join(kept), [], 0
+    while i < len(text):
+        if text[i] == "\\" and i + 1 < len(text) and re.fullmatch(r"[!-/:-@\[-`{-~]", text[i + 1]):
+            i += 2
+            continue
+        if text[i] == "`":
+            run = re.match(r"`+", text[i:]).group()
+            close = re.search(rf"(?<!`){run}(?!`)", text[i + len(run):])
+            if close:
+                i += len(run) + close.end()
+                continue
+        out.append(text[i])
+        i += 1
+    return "".join(out)
+
+
+def _assert_no_live_markup(report: str) -> None:
+    visible = _visible_markup(report)
+    links = re.findall(r"\[([^\]]*)\]\(([^)]*)\)", visible)
+    for _, target in links:
+        assert ":" not in target and not target.startswith("/") and ".." not in target, target
+        assert re.fullmatch(r"[A-Za-z0-9_.~/%-]+", target), f"not percent-encoded: {target}"
+    without_links = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", "", visible)
+    for markup in ["[", "]", "<", "://", "www.", "@"]:
+        assert markup not in without_links, f"{markup!r} is live in: {without_links}"
+    assert not re.search(r"(?m)^\s{0,3}#+\s+Injected", visible)
+    assert not re.search(r"(?m)^\s{0,3}(-|\d+\.)\s+#+\s+Injected", visible)
+
+
+def _make_hostile(run):
+    """Put hostile text in every free-text field and path the report shows."""
+    hostile_file = f"evidence/test-lead/{HOSTILE_NAME}"
+    run.add_file(hostile_file)
+    run.add_file(f"repro/{HOSTILE_NAME}")
+    block = run.run["run"]
+    block["target"]["ref"] = HOSTILE
+    for entry in block["sessions"]:
+        entry.update(charter=HOSTILE, model=HOSTILE)
+    for session in run.sessions.values():
+        session.update(coverage=[HOSTILE], notes=HOSTILE)
+    defect = run.run["defects"][0]
+    defect.update(title=HOSTILE, description=HOSTILE, where=HOSTILE, steps=[HOSTILE, HOSTILE],
+                  expected=HOSTILE, actual=HOSTILE)
+    defect["evidence"] = [{"type": "screenshot", "path": hostile_file},
+                          {"type": "quote", "text": HOSTILE, "source": HOSTILE}]
+    defect["verification"]["notes"] = HOSTILE
+    defect["repro"] = {"kind": HOSTILE, "path": f"repro/{HOSTILE_NAME}", "run_log": f"repro/{HOSTILE_NAME}"}
+    _add_defect(run, "D-02", "low", repro_not_possible=HOSTILE)
+    del run.run["defects"][1]["repro"]
+    run.run["observations"][0].update(title=HOSTILE, where=HOSTILE, experienced=HOSTILE, why_it_matters=HOSTILE,
+                                      evidence=[{"type": "screenshot", "path": hostile_file}])
+    run.run["unconfirmed"][0].update(title=HOSTILE, tried=[HOSTILE], notes=HOSTILE)
+    run.run["rejected"][0].update(title=HOSTILE, reason=HOSTILE,
+                                  basis=[{"type": "quote", "text": HOSTILE, "source": HOSTILE}])
+    _fail_tester_session(run)
+    run.run["run"]["sessions"][1].update(status="completed")
+    run.run["unconfirmed"] = [{"id": "U-01", "title": HOSTILE, "found_by": [f"{TESTER}-F1", f"{TESTER}-F2"],
+                               "tried": [HOSTILE], "notes": HOSTILE}]
+    run.run["run"]["sessions"].append({"id": "keyboard-only-user-1", "persona": "keyboard-only-user",
+                                       "charter": HOSTILE, "time_box_minutes": 5, "model": HOSTILE,
+                                       "status": "failed", "failure": HOSTILE})
+
+
+def test_hostile_run_is_still_valid(run):
+    _make_hostile(run)
+    assert _errors(run) == []
+
+
+def test_hostile_text_renders_as_text_not_markup(run):
+    _make_hostile(run)
+    _assert_no_live_markup(_build_report(run))
+
+
+def test_hostile_text_is_kept_visible(run):
+    _make_hostile(run)
+    report = _build_report(run)
+    assert "evil.example" in report and "alert(1)" in report and "Injected heading" in report
+
+
+def test_quotes_and_actual_values_are_fenced_longer_than_any_backticks_inside(run):
+    _make_hostile(run)
+    report = _build_report(run)
+    assert "````\n" + HOSTILE + "\n````" in report  # HOSTILE holds a run of three backticks
+
+
+def test_target_urls_and_paths_are_shown_as_code(run):
+    report = _build_report(run)
+    assert "`https://shop.staging.example`" in report
+    assert "`/checkout/address`" in report
+
+
+def test_evidence_links_are_percent_encoded_and_their_text_escaped(run):
+    _make_hostile(run)
+    report = _build_report(run)
+    assert "(evidence/test-lead/a%5D%28https%3Aevil.example%29%20%60x%60%20%3Cb%3E%7C%21.png)" in report
+
+
+def test_hostile_requirements_run_renders_as_text_not_markup(run):
+    findings = _make_requirements_run(run)
+    run.add_file("inputs/source.md", REQUIREMENT_SOURCE + f"[Saved `addresses` ¶4] {' '.join(HOSTILE.split())}\n")
+    findings[0].update(title=HOSTILE, quote=HOSTILE, locator="Saved `addresses` ¶4", question=HOSTILE,
+                       suggested_scenarios=[HOSTILE], suggested_acceptance_criteria=[HOSTILE])
+    findings[1].update(missing=HOSTILE)
+    _assert_no_live_markup(_build_report(run))
+
+
+def test_plain_text_is_not_littered_with_escapes(run):
+    report = _build_report(run)
+    assert "- Expected: The edited address is used" in report
+    assert "Reproduced on the second attempt." in report
+
+
+@pytest.mark.parametrize(
+    "unsafe",
+    ["- Title: [here](https://evil.example)", "- Title: <b>x</b>", "- Title: https://bare.example",
+     "1. # Injected heading", "- Escaped bracket, live link: \\[a](b) [c](https://evil.example)"],
+)
+def test_markup_checker_catches_unescaped_text(unsafe):
+    with pytest.raises(AssertionError):
+        _assert_no_live_markup(unsafe + "\n")

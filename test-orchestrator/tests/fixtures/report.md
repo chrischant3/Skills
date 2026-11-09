@@ -29,7 +29,12 @@ Steps:
 3. Submit in tab 2
 
 - Expected: The edited address is used
-- Actual: The order uses the old address
+- Actual:
+
+```
+The order uses the old address
+```
+
 - Evidence: [evidence/test-lead/D-01.png](evidence/test-lead/D-01.png)
 - Verification: 2 attempts. Reproduced on the second attempt.
 - Repro (browser): [repro/D-01.spec.ts](repro/D-01.spec.ts), run log [repro/D-01.log](repro/D-01.log)
@@ -48,7 +53,12 @@ Steps:
 2. Select Delivery terms in the footer
 
 - Expected: The delivery terms page opens
-- Actual: A not found page
+- Actual:
+
+```
+A not found page
+```
+
 - Evidence: [evidence/test-lead/D-01.png](evidence/test-lead/D-01.png)
 - Verification: 3 attempts. Seen twice in three tries, only with the banner.
 - Confirmed manually, with no repro: The link only breaks while a sale banner is showing.
@@ -129,6 +139,6 @@ Full-price items only
 
 ## Build warnings
 
-- FC-9 defects[1].repro_not_possible: Confirmed manually, with no repro.
-- FC-9 run.sessions[1].persona_validated: Run by a persona with no valid evals.
-- FC-9 run.sessions[2]: This session failed, so part of the plan wasn't covered.
+- FC-9 `defects[1].repro_not_possible`: Confirmed manually, with no repro.
+- FC-9 `run.sessions[1].persona_validated`: Run by a persona with no valid evals.
+- FC-9 `run.sessions[2]`: This session failed, so part of the plan wasn't covered.

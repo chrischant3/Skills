@@ -53,7 +53,7 @@ The two tracks share nothing and can be built in either order, or in parallel.
 - [x] Task 4: Evidence, paths and confirmed defects
 - [x] Task 5: Requirements mode
 - [x] Task 6: Remaining report sections and warnings
-- [ ] Task 7: Untrusted text can't become markup
+- [x] Task 7: Untrusted text can't become markup
 - [ ] Task 8: Reference files for the test lead and for session agents
 
 ### Checkpoint: findings-contract complete

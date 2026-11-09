@@ -121,13 +121,13 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Make the renderer treat session text as data, as PE-5 requires, and prove it with a hostile fixture.
 
 **Acceptance criteria:**
-- [ ] A fixture puts links, bare URLs, images, HTML, `|`, line breaks, triple backticks and `)` in every free-text field and path
-- [ ] The rendered report has no live link, image or HTML from that text; tables keep their shape; code fences are longer than any run of backticks inside them; target URLs and paths are shown as code
-- [ ] Links in the report point only at files inside the run directory, with paths percent-encoded
+- [x] A fixture puts links, bare URLs, images, HTML, `|`, line breaks, triple backticks and `)` in every free-text field and path
+- [x] The rendered report has no live link, image or HTML from that text; tables keep their shape; code fences are longer than any run of backticks inside them; target URLs and paths are shown as code
+- [x] Links in the report point only at files inside the run directory, with paths percent-encoded
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/test_findings.py`
-- [ ] Manual: open the hostile fixture's report in a Markdown preview and check nothing is clickable except evidence links
+- [x] Tests pass: `python3 -m pytest tests/test_findings.py`
+- [x] Manual: open the hostile fixture's report in a Markdown preview and check nothing is clickable except evidence links
 
 **Dependencies:** Task 6
 **Files likely touched:** `skills/orchestrator/scripts/findings.py`, `tests/test_findings.py`

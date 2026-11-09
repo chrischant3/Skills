@@ -691,10 +691,12 @@ def _raw_finding_kinds(sessions: dict[str, dict]) -> dict[str, str]:
 def render_report(run: dict, sessions: dict[str, dict], warnings: list[Issue] = ()) -> str:
     """Render report.md from a valid run file and its session files, keyed by session id.
 
-    warnings are the build's FC-9 issues, listed at the end of the report.
+    warnings are the build's FC-9 issues, listed at the end of the report. Every value that came
+    from a session or the target passes through _text, _code or _code_block, so it renders as
+    text and never as a link, image, HTML or heading (PE-5).
     """
     block = run["run"]
-    lines = [f"# Test report: `{block['target']['ref']}`", ""]
+    lines = [f"# Test report: {_code(block['target']['ref'])}", ""]
     if not block["isolated"]:
         lines += [
             "> **Sessions were not isolated.** They could not run in separate contexts, so personas may have"
@@ -713,7 +715,7 @@ def render_report(run: dict, sessions: dict[str, dict], warnings: list[Issue] = 
     lines += _sessions_section(block, sessions)
     if warnings:
         lines += ["## Build warnings", ""]
-        lines += [f"- {issue.rule} {issue.path}: {issue.message}" for issue in warnings] + [""]
+        lines += [f"- {issue.rule} {_code(issue.path)}: {_text(issue.message)}" for issue in warnings] + [""]
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -723,7 +725,7 @@ def _summary_section(run: dict) -> list[str]:
     lines = [
         "## Summary",
         "",
-        f"- Target: `{block['target']['ref']}` ({block['target']['type']})",
+        f"- Target: {_code(block['target']['ref'])} ({block['target']['type']})",
         f"- Mode: {block['mode']}",
         f"- Date: {block['date']}",
         f"- Sessions: {statuses.count('completed')} run, {statuses.count('failed')} failed",
@@ -744,23 +746,23 @@ def _defects_section(defects: list[dict], personas: dict[str, str]) -> list[str]
         return lines + ["None.", ""]
     # sorted() is stable, so defects of the same severity keep the test lead's order.
     for defect in sorted(defects, key=lambda d: SEVERITY_ORDER.index(d["severity"])):
-        lines += [f"### {defect['id']}: {defect['title']}", ""]
+        lines += [f"### {defect['id']}: {_text(defect['title'])}", ""]
         lines.append(f"- Severity: {defect['severity']}")
         lines.append(f"- Found by: {_finders(defect['found_by'], personas)}")
-        lines.append(f"- Where: `{defect['where']}`")
-        lines += ["", defect["description"], "", "Steps:", ""]
-        lines += [f"{number}. {step}" for number, step in enumerate(defect["steps"], start=1)]
-        lines += ["", f"- Expected: {defect['expected']}", f"- Actual: {defect['actual']}"]
+        lines.append(f"- Where: {_code(defect['where'])}")
+        lines += ["", _text(defect["description"]), "", "Steps:", ""]
+        lines += [f"{number}. {_text(step)}" for number, step in enumerate(defect["steps"], start=1)]
+        lines += ["", f"- Expected: {_text(defect['expected'])}", "- Actual:", ""] + _code_block(defect["actual"]) + [""]
         lines += _evidence_lines(defect["evidence"], "Evidence")
         verification = defect["verification"]
-        notes = f" {verification['notes']}" if verification.get("notes") else ""
+        notes = f" {_text(verification['notes'])}" if verification.get("notes") else ""
         attempts = verification["attempts"]
         lines.append(f"- Verification: {attempts} attempt{'' if attempts == 1 else 's'}.{notes}")
         if defect.get("repro"):
             repro = defect["repro"]
-            lines.append(f"- Repro ({repro['kind']}): {_link(repro['path'])}, run log {_link(repro['run_log'])}")
+            lines.append(f"- Repro ({_text(repro['kind'])}): {_link(repro['path'])}, run log {_link(repro['run_log'])}")
         else:
-            lines.append(f"- Confirmed manually, with no repro: {defect['repro_not_possible']}")
+            lines.append(f"- Confirmed manually, with no repro: {_text(defect['repro_not_possible'])}")
         lines.append("")
     return lines
 
@@ -771,27 +773,27 @@ def _requirements_section(findings: list[dict], personas: dict[str, str]) -> lis
     if not findings:
         return lines + ["None.", ""]
     lines += ["### Questions for the team", ""]
-    questions = [f"- {f['id']}: {f['question']}" for f in findings if f.get("question")]
+    questions = [f"- {f['id']}: {_text(f['question'])}" for f in findings if f.get("question")]
     lines += (questions or ["None."]) + [""]
     lines += ["### Suggested scenarios and acceptance criteria", ""]
     suggestions = []
     for finding in findings:
         for scenario in finding.get("suggested_scenarios") or []:
-            suggestions.append(f"- {finding['id']}, scenario: {scenario}")
+            suggestions.append(f"- {finding['id']}, scenario: {_text(scenario)}")
         for criterion in finding.get("suggested_acceptance_criteria") or []:
-            suggestions.append(f"- {finding['id']}, acceptance criterion: {criterion}")
+            suggestions.append(f"- {finding['id']}, acceptance criterion: {_text(criterion)}")
     lines += (suggestions or ["None."]) + [""]
     lines += ["### Findings", ""]
     for finding in findings:
-        lines += [f"#### {finding['id']}: {finding['title']}", ""]
+        lines += [f"#### {finding['id']}: {_text(finding['title'])}", ""]
         lines.append(f"- Issue type: {finding['issue_type']}")
         lines.append(f"- Found by: {_finders(finding['found_by'], personas)}")
         if finding.get("r2t_refs"):
-            lines.append(f"- Requirements-to-tests ids: {', '.join(finding['r2t_refs'])}")
+            lines.append(f"- Requirements-to-tests ids: {', '.join(_text(ref) for ref in finding['r2t_refs'])}")
         if finding.get("gap") is True:
-            lines += [f"- Missing from the requirement: {finding['missing']}", ""]
+            lines += [f"- Missing from the requirement: {_text(finding['missing'])}", ""]
         else:
-            lines += [f"- Quote, at `{finding['locator']}`:", ""] + _code_block(finding["quote"]) + [""]
+            lines += [f"- Quote, at {_code(finding['locator'])}:", ""] + _code_block(finding["quote"]) + [""]
     return lines
 
 
@@ -804,14 +806,14 @@ def _observations_section(observations: list[dict], personas: dict[str, str]) ->
         mine = [o for o in observations if persona in _personas_of(o["found_by"], personas)]
         if not mine:
             continue
-        lines += [f"### {persona}", ""]
+        lines += [f"### {_text(persona)}", ""]
         for observation in mine:
-            lines += [f"#### {observation['id']}: {observation['title']}", ""]
+            lines += [f"#### {observation['id']}: {_text(observation['title'])}", ""]
             lines.append(f"- Found by: {_finders(observation['found_by'], personas)}")
             if observation.get("where"):
-                lines.append(f"- Where: `{observation['where']}`")
-            lines.append(f"- Experienced: {observation['experienced']}")
-            lines.append(f"- Why it matters: {observation['why_it_matters']}")
+                lines.append(f"- Where: {_code(observation['where'])}")
+            lines.append(f"- Experienced: {_text(observation['experienced'])}")
+            lines.append(f"- Why it matters: {_text(observation['why_it_matters'])}")
             lines += _evidence_lines(observation.get("evidence") or [], "Evidence") + [""]
     return lines
 
@@ -821,11 +823,11 @@ def _unconfirmed_section(records: list[dict], personas: dict[str, str]) -> list[
     if not records:
         return lines + ["None.", ""]
     for record in records:
-        lines += [f"### {record['id']}: {record['title']}", ""]
+        lines += [f"### {record['id']}: {_text(record['title'])}", ""]
         lines.append(f"- Found by: {_finders(record['found_by'], personas)}")
-        lines += ["- Tried:"] + [f"  - {attempt}" for attempt in record["tried"]]
+        lines += ["- Tried:"] + [f"  - {_text(attempt)}" for attempt in record["tried"]]
         if record.get("notes"):
-            lines.append(f"- Notes: {record['notes']}")
+            lines.append(f"- Notes: {_text(record['notes'])}")
         lines.append("")
     return lines
 
@@ -835,9 +837,9 @@ def _rejected_section(records: list[dict], personas: dict[str, str]) -> list[str
     if not records:
         return lines + ["None.", ""]
     for record in records:
-        lines += [f"### {record['id']}: {record['title']}", ""]
+        lines += [f"### {record['id']}: {_text(record['title'])}", ""]
         lines.append(f"- Found by: {_finders(record['found_by'], personas)}")
-        lines.append(f"- Reason: {record['reason']}")
+        lines.append(f"- Reason: {_text(record['reason'])}")
         lines += _evidence_lines(record["basis"], "Basis") + [""]
     return lines
 
@@ -850,19 +852,12 @@ def _evidence_lines(items: list[dict], label: str) -> list[str]:
     lines = [f"- {label}: {', '.join(links)}"] if links else [f"- {label}:"]
     for item in items:
         if item.get("type") == "quote":
-            lines += ["", f"Quote from `{item['source']}`:", ""] + _code_block(item["text"])
+            lines += ["", f"Quote from {_code(item['source'])}:", ""] + _code_block(item["text"])
     return lines
 
 
 def _personas_of(found_by: list[str], personas: dict[str, str]) -> list[str]:
     return [personas.get(re.sub(r"-F[0-9]+$", "", ref), "unknown") for ref in found_by if ref != "test-lead"]
-
-
-def _code_block(text: str) -> list[str]:
-    """Fence text so nothing in it renders: the fence is longer than any run of backticks inside."""
-    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
-    fence = "`" * max(3, longest + 1)
-    return [fence, text, fence]
 
 
 def _finders(found_by: list[str], personas: dict[str, str]) -> str:
@@ -873,13 +868,8 @@ def _finders(found_by: list[str], personas: dict[str, str]) -> str:
             shown.append("`test-lead` (test lead)")
         else:
             session_id = re.sub(r"-F[0-9]+$", "", ref)
-            shown.append(f"`{ref}` ({personas.get(session_id, 'unknown')})")
+            shown.append(f"{_code(ref)} ({_text(personas.get(session_id, 'unknown'))})")
     return ", ".join(shown)
-
-
-def _link(path: str) -> str:
-    """Link to a file in the run directory, with the path percent-encoded in the target."""
-    return f"[{path}]({urllib.parse.quote(path)})"
 
 
 def _sessions_section(block: dict, sessions: dict[str, dict]) -> list[str]:
@@ -888,22 +878,24 @@ def _sessions_section(block: dict, sessions: dict[str, dict]) -> list[str]:
         data = sessions.get(entry["id"], {})
         lines += [f"### {entry['id']}", ""]
         unvalidated = " (unvalidated: no valid evals)" if entry.get("persona_validated") is False else ""
-        lines.append(f"- Persona: {entry.get('persona') or 'none (baseline)'}{unvalidated}")
-        lines.append(f"- Charter: {entry['charter']}")
+        persona = _text(entry["persona"]) if entry.get("persona") else "none (baseline)"
+        lines.append(f"- Persona: {persona}{unvalidated}")
+        lines.append(f"- Charter: {_text(entry['charter'])}")
         lines.append(f"- Time box: {entry['time_box_minutes']} minutes")
-        lines.append(f"- Model: {entry['model']}")
+        lines.append(f"- Model: {_text(entry['model'])}")
         if entry["status"] == "failed":
-            lines.append(f"- Status: failed. {entry['failure']}")
+            lines.append(f"- Status: failed. {_text(entry['failure'])}")
         else:
-            lines.append(f"- Status: completed, stopped because: {data.get('session', {}).get('stopped_because', 'unknown')}")
+            stopped = data.get("session", {}).get("stopped_because", "unknown")
+            lines.append(f"- Status: completed, stopped because: {_text(stopped)}")
         if "total_tokens" in entry:
             lines.append(f"- Tokens: {entry['total_tokens']:,}")
         if "duration_ms" in entry:
             lines.append(f"- Duration: {_duration(entry['duration_ms'])}")
         if data.get("coverage"):
-            lines.append(f"- Covered: {'; '.join(data['coverage'])}")
+            lines.append(f"- Covered: {'; '.join(_text(area) for area in data['coverage'])}")
         if data.get("notes"):
-            lines.append(f"- Notes: {data['notes']}")
+            lines.append(f"- Notes: {_text(data['notes'])}")
         lines.append("")
     return lines
 
@@ -911,6 +903,48 @@ def _sessions_section(block: dict, sessions: dict[str, dict]) -> list[str]:
 def _duration(milliseconds: int) -> str:
     minutes, seconds = divmod(round(milliseconds / 1000), 60)
     return f"{minutes} min {seconds} s" if minutes else f"{seconds} s"
+
+
+# Whitespace-separated tokens a renderer could turn into a link on their own: URLs, www. and emails.
+_LINK_LIKE = re.compile(r"\S*(?:://|www\.|@)\S*", re.IGNORECASE)
+# Characters that start links, images, HTML, code or table cells. Others, such as * and _, can
+# only change emphasis, so they are left alone to keep the raw report readable.
+_MARKUP_CHARACTERS = re.compile(r"([\\`\[\]<>|])")
+# What turns the start of a line into a heading, quote, list item or setext underline.
+_BLOCK_START = re.compile(r"^(?:([#>+=*-])|(\d+)([.)]))")
+
+
+def _text(value: str) -> str:
+    """Show untrusted text as plain text on one line: escape markup and put link-like tokens in code."""
+    value = " ".join(value.split())
+    parts, last = [], 0
+    for match in _LINK_LIKE.finditer(value):
+        parts += [_MARKUP_CHARACTERS.sub(r"\\\1", value[last:match.start()]), _code(match.group())]
+        last = match.end()
+    parts.append(_MARKUP_CHARACTERS.sub(r"\\\1", value[last:]))
+    # The text may land at the start of a line, as a description or a list item's content does.
+    return _BLOCK_START.sub(lambda m: f"\\{m[1]}" if m[1] else f"{m[2]}\\{m[3]}", "".join(parts))
+
+
+def _code(value: str) -> str:
+    """Show untrusted text as inline code, delimited by more backticks than any run inside it."""
+    value = " ".join(value.split())
+    longest = max((len(run) for run in re.findall(r"`+", value)), default=0)
+    ticks = "`" * (longest + 1)
+    pad = " " if value.startswith("`") or value.endswith("`") else ""  # A renderer strips one space each side.
+    return f"{ticks}{pad}{value}{pad}{ticks}"
+
+
+def _code_block(text: str) -> list[str]:
+    """Fence text so nothing in it renders: the fence is longer than any run of backticks inside."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return [fence, text, fence]
+
+
+def _link(path: str) -> str:
+    """Link to a file in the run directory (FC-5 has checked it is inside), percent-encoding the target."""
+    return f"[{_text(path)}]({urllib.parse.quote(path)})"
 
 
 def build(run_dir: Path) -> list[Issue]:
