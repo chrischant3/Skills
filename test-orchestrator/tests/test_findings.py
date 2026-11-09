@@ -672,3 +672,203 @@ def test_report_shows_a_failed_session_and_why(run):
     report = run.report.read_text(encoding="utf-8")
     assert "Sessions: 1 run, 1 failed" in report
     assert "Status: failed. The agent stopped responding after 4 minutes." in report
+
+
+# --- Run file: every path resolves inside its own folder (FC-5) -------------
+
+
+def test_run_evidence_file_that_does_not_exist_is_reported(run):
+    run.run["defects"][0]["evidence"][0]["path"] = "evidence/test-lead/missing.png"
+    assert _found(_issues(run), "FC-5", "defects[0].evidence[0].path")
+
+
+def test_path_that_leaves_the_run_directory_through_dot_dot_is_reported(run):
+    (run.path.parent / "outside.png").write_text("x", encoding="utf-8")
+    run.run["defects"][0]["evidence"][0]["path"] = "evidence/test-lead/../../../outside.png"
+    assert _found(_issues(run), "FC-5", "defects[0].evidence[0].path")
+
+
+def test_path_that_leaves_the_run_directory_through_a_symlink_is_reported(run):
+    outside = run.path.parent / "outside.png"
+    outside.write_text("x", encoding="utf-8")
+    link = run.path / "evidence" / "test-lead" / "link.png"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pytest.skip("This system can't create symlinks.")
+    run.run["defects"][0]["evidence"][0]["path"] = "evidence/test-lead/link.png"
+    assert _found(_issues(run), "FC-5", "defects[0].evidence[0].path")
+
+
+def test_dot_dot_that_stays_inside_the_folder_is_valid(run):
+    run.run["defects"][0]["evidence"][0]["path"] = "evidence/test-lead/sub/../D-01.png"
+    assert _errors(run) == []
+
+
+def test_absolute_path_outside_the_run_directory_is_reported(run):
+    outside = run.path.parent / "outside.png"
+    outside.write_text("x", encoding="utf-8")
+    run.run["defects"][0]["evidence"][0]["path"] = str(outside)
+    assert _found(_issues(run), "FC-5", "defects[0].evidence[0].path")
+
+
+def test_session_evidence_outside_its_own_folder_is_reported(run):
+    run.sessions[BUYER]["findings"][0]["evidence"][0]["path"] = f"evidence/{TESTER}/F1.txt"
+    assert _found(_issues(run), "FC-5", f"sessions/{BUYER}.json:findings[0].evidence[0].path")
+
+
+def test_session_evidence_file_that_does_not_exist_is_reported(run):
+    run.sessions[BUYER]["findings"][0]["evidence"][0]["path"] = f"evidence/{BUYER}/missing.png"
+    assert _found(_issues(run), "FC-5", f"sessions/{BUYER}.json:findings[0].evidence[0].path")
+
+
+@pytest.mark.parametrize(
+    "path, mutate",
+    [
+        ("defects[0].evidence[0].path", lambda r: r["defects"][0]["evidence"][0].update(path=f"evidence/{BUYER}/F1.png")),
+        ("rejected[0].basis[0].path", lambda r: r["rejected"][0]["basis"][0].update(path=f"evidence/{BUYER}/F1.png")),
+        (
+            "observations[0].evidence[0].path",
+            lambda r: r["observations"][0].update(evidence=[{"type": "screenshot", "path": f"evidence/{BUYER}/F1.png"}]),
+        ),
+    ],
+)
+def test_run_file_evidence_outside_the_test_lead_folder_is_reported(run, path, mutate):
+    mutate(run.run)
+    assert _found(_issues(run), "FC-5", path)
+
+
+@pytest.mark.parametrize(
+    "key, value",
+    [("path", "evidence/test-lead/D-01.png"), ("run_log", "repro/missing.log"), ("path", "repro/../findings.json")],
+)
+def test_repro_files_must_exist_inside_the_repro_folder(run, key, value):
+    run.run["defects"][0]["repro"][key] = value
+    assert _found(_issues(run), "FC-5", f"defects[0].repro.{key}")
+
+
+def test_quote_evidence_has_no_path_to_check(run):
+    run.run["rejected"][0]["basis"] = [{"type": "quote", "text": "Full-price items only", "source": "/basket"}]
+    assert _errors(run) == []
+
+
+# --- Run file: confirmed defects carry proof (FC-6) --------------------------
+
+
+def test_confirmed_defect_whose_only_evidence_is_a_quote_is_reported(run):
+    run.run["defects"][0]["evidence"] = [{"type": "quote", "text": "Old address", "source": "/orders/1"}]
+    assert _found(_issues(run), "FC-6", "defects[0].evidence")
+
+
+def test_confirmed_defect_needs_at_least_one_verification_attempt(run):
+    run.run["defects"][0]["verification"]["attempts"] = 0
+    assert _found(_issues(run), "FC-6", "defects[0].verification.attempts")
+
+
+def test_confirmed_defect_needs_a_repro_or_a_reason_there_is_none(run):
+    del run.run["defects"][0]["repro"]
+    assert _found(_issues(run), "FC-6", "defects[0]")
+
+
+def test_confirmed_defect_with_a_reason_there_is_no_repro_is_valid(run):
+    del run.run["defects"][0]["repro"]
+    run.run["defects"][0]["repro_not_possible"] = "Timing-dependent race between two tabs."
+    assert _errors(run) == []
+
+
+def test_confirmed_defect_cannot_have_both_a_repro_and_a_reason_there_is_none(run):
+    run.run["defects"][0]["repro_not_possible"] = "Timing-dependent race between two tabs."
+    assert _found(_issues(run), "FC-6", "defects[0]")
+
+
+# --- Report: confirmed defects ----------------------------------------------
+
+
+def _add_defect(run, defect_id, severity, **changes):
+    """Add a defect found by the test lead, so it needs no raw finding of its own."""
+    defect = json.loads(json.dumps(run.run["defects"][0]))
+    defect.update(id=defect_id, severity=severity, title=f"{severity.title()} defect {defect_id}", found_by=["test-lead"])
+    defect.update(changes)
+    run.run["defects"].append(defect)
+    return defect
+
+
+def _build_report(run) -> str:
+    run.write()
+    assert fc.main(["build", str(run.path)]) == 0
+    return run.report.read_text(encoding="utf-8")
+
+
+def _section(report: str, heading: str) -> str:
+    """The text of one `## ` section of the report, without its heading."""
+    start = report.index(f"## {heading}\n") + len(heading) + 4
+    end = report.find("\n## ", start)
+    return report[start:] if end == -1 else report[start:end]
+
+
+def test_report_lists_confirmed_defects_from_high_to_low_severity(run):
+    _add_defect(run, "D-02", "low")
+    _add_defect(run, "D-03", "medium")
+    defects = _section(_build_report(run), "Confirmed defects")
+    assert defects.index("D-01") < defects.index("D-03") < defects.index("D-02")
+
+
+def test_report_comes_with_defects_straight_after_the_summary(run):
+    report = _build_report(run)
+    assert report.index("## Summary") < report.index("## Confirmed defects") < report.index("## Sessions")
+
+
+def test_report_shows_each_defect_in_full(run):
+    defects = _section(_build_report(run), "Confirmed defects")
+    for expected in [
+        "D-01",
+        "Edited address ignored when the order is submitted from a second tab",
+        "high",
+        "An address edited in one tab is not used by an order placed from another.",
+        f"`{BUYER}-F1` (impatient-repeat-buyer)",
+        "/checkout/address",
+        "1. Open checkout in two tabs",
+        "3. Submit in tab 2",
+        "The edited address is used",
+        "The order uses the old address",
+        "[evidence/test-lead/D-01.png](evidence/test-lead/D-01.png)",
+        "[repro/D-01.spec.ts](repro/D-01.spec.ts)",
+        "[repro/D-01.log](repro/D-01.log)",
+        "Verification: 2 attempts. Reproduced on the second attempt.",
+    ]:
+        assert expected in defects
+
+
+def test_report_names_the_test_lead_as_finder(run):
+    _add_defect(run, "D-02", "low")
+    assert "`test-lead` (test lead)" in _section(_build_report(run), "Confirmed defects")
+
+
+def test_report_names_the_baseline_as_finder_for_a_session_with_no_persona(run):
+    run.run["run"]["sessions"][0].update(id="baseline-1", persona=None)
+    run.sessions["baseline-1"] = run.sessions.pop(BUYER)
+    session = run.sessions["baseline-1"]
+    session["session"]["id"] = "baseline-1"
+    for index, finding in enumerate(session["findings"], start=1):
+        finding["id"] = f"baseline-1-F{index}"
+    session["findings"][0]["evidence"][0]["path"] = "evidence/baseline-1/F1.png"
+    run.add_file("evidence/baseline-1/F1.png")
+    run.run["defects"][0]["found_by"] = ["baseline-1-F1"]
+    run.run["observations"][0]["found_by"] = ["baseline-1-F2"]
+    assert "`baseline-1-F1` (baseline)" in _section(_build_report(run), "Confirmed defects")
+
+
+def test_defect_with_no_repro_is_labelled_confirmed_manually_and_counted_separately(run):
+    _add_defect(run, "D-02", "low", repro_not_possible="Timing-dependent race between two tabs.")
+    del run.run["defects"][1]["repro"]
+    report = _build_report(run)
+    assert "Confirmed defects: 2 (1 confirmed manually)" in _section(report, "Summary")
+    defects = _section(report, "Confirmed defects")
+    assert "Confirmed manually" in defects
+    assert "Timing-dependent race between two tabs." in defects
+
+
+def test_report_says_when_there_are_no_confirmed_defects(run):
+    run.run["defects"] = []
+    run.run["unconfirmed"][0]["found_by"].append(f"{BUYER}-F1")
+    assert _section(_build_report(run), "Confirmed defects").strip() == "None."

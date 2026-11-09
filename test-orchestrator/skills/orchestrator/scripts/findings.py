@@ -19,6 +19,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -260,6 +261,7 @@ def _validate(run: object, run_dir: Path) -> tuple[list[Issue], dict[str, dict]]
     for name, items in records.items():
         for path, record in items:
             _check_record(check, name, record, path, mode)
+    _check_record_paths(check, records, run_dir)
     _check_mode_matches_records(check, mode, records)
     _check_accounting(check, sessions, records)
     return check.issues, sessions
@@ -375,6 +377,8 @@ def _check_session_files(check: _Checker, block: dict, run_dir: Path) -> dict[st
         check.issues += [Issue(i.rule, f"{name}:{i.path}", i.message, i.level) for i in issues]
         if isinstance(data, dict):
             sessions[session_id] = data
+            for where, value in _session_evidence_paths(data):
+                _check_path(check, run_dir, value, f"{name}:{where}", f"evidence/{session_id}")
     for file in sorted((run_dir / "sessions").glob("*.json")):
         if file.stem not in known_ids:
             check.error("FC-3", f"sessions/{file.name}", "No session in run.sessions has this file's name as its id.")
@@ -435,16 +439,20 @@ def _check_defect_fields(check: _Checker, defect: dict, path: str) -> None:
     for key in ("description", "where", "expected", "actual"):
         check.text(defect, key, path)
     check.text_list(defect, "steps", path)
-    _check_evidence_items(check, defect, path)
+    _check_defect_evidence(check, defect, path)
     verification = check.field(defect, "verification", path, dict)
     if verification is not None:
-        check.field(verification, "attempts", f"{path}.verification", int)
+        attempts = check.field(verification, "attempts", f"{path}.verification", int)
+        if attempts is not None and attempts < 1:
+            check.error("FC-6", f"{path}.verification.attempts", "A confirmed defect was reproduced at least once.")
         check.text(verification, "notes", f"{path}.verification", required=False)
     repro = check.field(defect, "repro", path, dict, required=False)
     for key in ("kind", "path", "run_log"):
         if repro is not None:
             check.text(repro, key, f"{path}.repro")
     check.text(defect, "repro_not_possible", path, required=False)
+    if (defect.get("repro") is None) == (defect.get("repro_not_possible") is None):
+        check.error("FC-6", path, "Needs either 'repro' or 'repro_not_possible', and not both.")
 
 
 def _check_requirements_finding_fields(check: _Checker, finding: dict, path: str) -> None:
@@ -456,6 +464,57 @@ def _check_requirements_finding_fields(check: _Checker, finding: dict, path: str
     check.text_list(finding, "suggested_acceptance_criteria", path, required=False)
     check.text_list(finding, "r2t_refs", path, required=False)
     _check_quote_or_gap(check, finding, path)
+
+
+def _session_evidence_paths(data: dict) -> list[tuple[str, str]]:
+    """List each evidence path in a session file with its JSON path."""
+    found = []
+    findings = data.get("findings")
+    for index, finding in enumerate(findings if isinstance(findings, list) else []):
+        evidence = finding.get("evidence") if isinstance(finding, dict) else None
+        found += _evidence_paths(evidence, f"findings[{index}].evidence")
+    return found
+
+
+def _evidence_paths(items: object, path: str) -> list[tuple[str, str]]:
+    """List the file paths in an evidence list, with their JSON paths. Quotes have none."""
+    found = []
+    for index, item in enumerate(items if isinstance(items, list) else []):
+        if isinstance(item, dict) and isinstance(item.get("path"), str) and item["path"].strip():
+            found.append((f"{path}[{index}].path", item["path"]))
+    return found
+
+
+def _check_record_paths(check: _Checker, records: dict[str, list[tuple[str, dict]]], run_dir: Path) -> None:
+    """Check that the files a triaged record points to exist in the folder they belong in."""
+    for name, items in records.items():
+        for path, record in items:
+            key = "basis" if name == "rejected" else "evidence"
+            for where, value in _evidence_paths(record.get(key), f"{path}.{key}"):
+                _check_path(check, run_dir, value, where, "evidence/test-lead")
+            repro = record.get("repro") if name == "defects" else None
+            for key in ("path", "run_log") if isinstance(repro, dict) else ():
+                if isinstance(repro.get(key), str) and repro[key].strip():
+                    _check_path(check, run_dir, repro[key], f"{path}.repro.{key}", "repro")
+
+
+def _check_path(check: _Checker, run_dir: Path, value: str, where: str, folder: str) -> None:
+    """Report a path that doesn't name an existing file inside `folder` of the run directory.
+
+    The path is resolved first, following symlinks and `..`, so neither can lead out of the folder.
+    """
+    root = run_dir.resolve()
+    try:
+        resolved = (root / value).resolve()
+    except (OSError, RuntimeError):  # A symlink loop raises RuntimeError before Python 3.13.
+        check.error("FC-5", where, f"Cannot resolve {value}.")
+        return
+    if not resolved.is_relative_to(root):
+        check.error("FC-5", where, f"{value} is outside the run directory.")
+    elif not resolved.is_relative_to(root / folder):
+        check.error("FC-5", where, f"{value} must be inside {folder}/.")
+    elif not resolved.is_file():
+        check.error("FC-5", where, f"File not found: {value}.")
 
 
 def _check_mode_matches_records(check: _Checker, mode: str | None, records: dict[str, list]) -> None:
@@ -524,6 +583,9 @@ def render_report(run: dict, sessions: dict[str, dict]) -> str:
             "",
         ]
     lines += _summary_section(run)
+    personas = {entry["id"]: entry.get("persona") or "baseline" for entry in block["sessions"]}
+    if block["mode"] == "exploratory":
+        lines += _defects_section(run.get("defects") or [], personas)
     lines += _sessions_section(block, sessions)
     return "\n".join(lines).rstrip() + "\n"
 
@@ -539,8 +601,59 @@ def _summary_section(run: dict) -> list[str]:
         f"- Date: {block['date']}",
         f"- Sessions: {statuses.count('completed')} run, {statuses.count('failed')} failed",
     ]
-    lines += [f"- {label}: {len(run.get(name) or [])}" for name, label in RECORD_LABELS.items()]
+    for name, label in RECORD_LABELS.items():
+        line = f"- {label}: {len(run.get(name) or [])}"
+        manual = sum(1 for defect in run.get("defects") or [] if defect.get("repro_not_possible")) if name == "defects" else 0
+        lines.append(f"{line} ({manual} confirmed manually)" if manual else line)
     return lines + [""]
+
+
+SEVERITY_ORDER = ["high", "medium", "low"]
+
+
+def _defects_section(defects: list[dict], personas: dict[str, str]) -> list[str]:
+    lines = ["## Confirmed defects", ""]
+    if not defects:
+        return lines + ["None.", ""]
+    # sorted() is stable, so defects of the same severity keep the test lead's order.
+    for defect in sorted(defects, key=lambda d: SEVERITY_ORDER.index(d["severity"])):
+        lines += [f"### {defect['id']}: {defect['title']}", ""]
+        lines.append(f"- Severity: {defect['severity']}")
+        lines.append(f"- Found by: {_finders(defect['found_by'], personas)}")
+        lines.append(f"- Where: `{defect['where']}`")
+        lines += ["", defect["description"], "", "Steps:", ""]
+        lines += [f"{number}. {step}" for number, step in enumerate(defect["steps"], start=1)]
+        lines += ["", f"- Expected: {defect['expected']}", f"- Actual: {defect['actual']}"]
+        links = [_link(item["path"]) for item in defect["evidence"] if item.get("path")]
+        lines.append(f"- Evidence: {', '.join(links)}")
+        verification = defect["verification"]
+        notes = f" {verification['notes']}" if verification.get("notes") else ""
+        attempts = verification["attempts"]
+        lines.append(f"- Verification: {attempts} attempt{'' if attempts == 1 else 's'}.{notes}")
+        if defect.get("repro"):
+            repro = defect["repro"]
+            lines.append(f"- Repro ({repro['kind']}): {_link(repro['path'])}, run log {_link(repro['run_log'])}")
+        else:
+            lines.append(f"- Confirmed manually, with no repro: {defect['repro_not_possible']}")
+        lines.append("")
+    return lines
+
+
+def _finders(found_by: list[str], personas: dict[str, str]) -> str:
+    """Show each raw finding id with the persona whose session reported it."""
+    shown = []
+    for ref in found_by:
+        if ref == "test-lead":
+            shown.append("`test-lead` (test lead)")
+        else:
+            session_id = re.sub(r"-F[0-9]+$", "", ref)
+            shown.append(f"`{ref}` ({personas.get(session_id, 'unknown')})")
+    return ", ".join(shown)
+
+
+def _link(path: str) -> str:
+    """Link to a file in the run directory, with the path percent-encoded in the target."""
+    return f"[{path}]({urllib.parse.quote(path)})"
 
 
 def _sessions_section(block: dict, sessions: dict[str, dict]) -> list[str]:

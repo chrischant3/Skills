@@ -61,7 +61,7 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 
 - [x] All tests pass
 - [x] `build` on the valid fixture writes a report; removing a `found_by` reference fails with FC-4 and leaves no report
-- [ ] Review with the user before continuing
+- [x] Review with the user before continuing
 
 ## Phase 2: findings-contract, evidence and report
 
@@ -70,13 +70,13 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Check that everything a record points to exists inside the run directory, that confirmed defects carry proof, and render the confirmed defects section.
 
 **Acceptance criteria:**
-- [ ] FC-5 is tested: a missing file, a path that leaves the run directory through `..` and through a symlink, session evidence outside its own folder, and run file evidence outside `evidence/test-lead/`
-- [ ] FC-6 is tested: a defect with no file evidence, zero verification attempts, and neither `repro` nor `repro_not_possible`
-- [ ] The report lists confirmed defects from high to low severity with `found_by` ids and personas, steps, expected and actual, evidence links and the repro file; defects with `repro_not_possible` are labelled "confirmed manually" and counted separately in the summary
+- [x] FC-5 is tested: a missing file, a path that leaves the run directory through `..` and through a symlink, session evidence outside its own folder, and run file evidence outside `evidence/test-lead/`
+- [x] FC-6 is tested: a defect with no file evidence, zero verification attempts, and neither `repro` nor `repro_not_possible`
+- [x] The report lists confirmed defects from high to low severity with `found_by` ids and personas, steps, expected and actual, evidence links and the repro file; defects with `repro_not_possible` are labelled "confirmed manually" and counted separately in the summary
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/test_findings.py`
-- [ ] Manual: read the defects section of the fixture's report
+- [x] Tests pass: `python3 -m pytest tests/test_findings.py`
+- [x] Manual: read the defects section of the fixture's report
 
 **Dependencies:** Task 3
 **Files likely touched:** `skills/orchestrator/scripts/findings.py`, `tests/test_findings.py`, `tests/conftest.py`

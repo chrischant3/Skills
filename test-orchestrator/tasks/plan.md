@@ -45,12 +45,12 @@ The two tracks share nothing and can be built in either order, or in parallel.
 - [x] Task 3: Every raw finding is accounted for, and failed sessions are recorded
 
 ### Checkpoint: a run can be validated
-- [ ] All tests pass
-- [ ] `build` on the valid fixture writes a report; removing a `found_by` reference fails with FC-4 and leaves no report
-- [ ] Review with the user
+- [x] All tests pass
+- [x] `build` on the valid fixture writes a report; removing a `found_by` reference fails with FC-4 and leaves no report
+- [x] Review with the user
 
 ### Phase 2: findings-contract, evidence and report
-- [ ] Task 4: Evidence, paths and confirmed defects
+- [x] Task 4: Evidence, paths and confirmed defects
 - [ ] Task 5: Requirements mode
 - [ ] Task 6: Remaining report sections and warnings
 - [ ] Task 7: Untrusted text can't become markup
