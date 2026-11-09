@@ -87,13 +87,13 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Check requirements findings against the `requirements-to-tests` outputs they quote, and render the requirements findings section.
 
 **Acceptance criteria:**
-- [ ] FC-7 is tested: a missing input in requirements mode, a quote that isn't in the source, a quote that appears under a different locator, a quote that differs only in whitespace (passes), and an `r2t_refs` id that isn't in the analysis
-- [ ] A finding with `gap: true` and `missing` passes without a quote
-- [ ] The report shows questions for the team first, then suggested scenarios and acceptance criteria
+- [x] FC-7 is tested: a missing input in requirements mode, a quote that isn't in the source, a quote that appears under a different locator, a quote that differs only in whitespace (passes), and an `r2t_refs` id that isn't in the analysis
+- [x] A finding with `gap: true` and `missing` passes without a quote
+- [x] The report shows questions for the team first, then suggested scenarios and acceptance criteria
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/test_findings.py`
-- [ ] The source fixture uses real `[locator] text` lines as written by `requirements-to-tests/scripts/extract.py`
+- [x] Tests pass: `python3 -m pytest tests/test_findings.py`
+- [x] The source fixture uses real `[locator] text` lines as written by `requirements-to-tests/scripts/extract.py`
 
 **Dependencies:** Task 4
 **Files likely touched:** `skills/orchestrator/scripts/findings.py`, `tests/test_findings.py`, `tests/conftest.py`

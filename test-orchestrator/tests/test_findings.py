@@ -872,3 +872,184 @@ def test_report_says_when_there_are_no_confirmed_defects(run):
     run.run["defects"] = []
     run.run["unconfirmed"][0]["found_by"].append(f"{BUYER}-F1")
     assert _section(_build_report(run), "Confirmed defects").strip() == "None."
+
+
+# --- Requirements mode (FC-7) ------------------------------------------------
+
+# Lines as requirements-to-tests/scripts/extract.py writes them: "[locator] text", whitespace squashed.
+# A .docx block's locator is its heading and paragraph number, so it can contain spaces.
+REQUIREMENT_SOURCE = """# Source: checkout-story.docx
+
+[Saved addresses ¶1] As a repeat buyer I want to save several addresses so I can check out quickly.
+[Saved addresses ¶2] Users can save multiple addresses and choose one at checkout.
+[Saved addresses ¶3] The default address is used unless the user picks another.
+"""
+
+REQUIREMENTS_ANALYSIS = {
+    "requirements": [{"id": "R-001"}, {"id": "R-002"}],
+    "questions": [{"id": "Q-01"}],
+    "scenarios": [{"id": "S-001"}],
+    "gaps": [{"category": "data", "missing": "Address limit", "why_it_matters": "x", "basis": []}],
+}
+
+
+def _make_requirements_run(run):
+    """Turn the fixture into a valid requirements run: one quoted finding and one gap."""
+    block = run.run["run"]
+    block.update(mode="requirements", target={"type": "requirement", "ref": "stories/checkout-story.docx"})
+    block["inputs"] = {"requirement_source": "inputs/source.md", "requirements_analysis": "inputs/analysis.json"}
+    run.add_file("inputs/source.md", REQUIREMENT_SOURCE)
+    run.add_file("inputs/analysis.json", json.dumps(REQUIREMENTS_ANALYSIS))
+    run.sessions[BUYER]["findings"] = [
+        {
+            "id": f"{BUYER}-F1",
+            "kind": "requirement-issue",
+            "title": "No limit stated for saved addresses",
+            "issue_type": "ambiguity",
+            "quote": "Users can save multiple addresses",
+            "locator": "Saved addresses ¶2",
+        }
+    ]
+    run.sessions[TESTER]["findings"] = [
+        {
+            "id": f"{TESTER}-F1",
+            "kind": "requirement-issue",
+            "title": "Nothing says what happens when a saved address is deleted",
+            "issue_type": "missing-scenario",
+            "gap": True,
+            "missing": "Deleting the default address",
+        }
+    ]
+    run.run.update(
+        defects=[],
+        observations=[],
+        unconfirmed=[],
+        rejected=[],
+        requirements_findings=[
+            {
+                "id": "RQ-01",
+                "title": "How many addresses can a user save?",
+                "issue_type": "ambiguity",
+                "found_by": [f"{BUYER}-F1"],
+                "quote": "Users can save multiple addresses",
+                "locator": "Saved addresses ¶2",
+                "question": "Is there a maximum number of saved addresses?",
+                "suggested_scenarios": ["Save one more address than the limit"],
+                "suggested_acceptance_criteria": ["Given the limit is reached, saving another shows a message"],
+                "r2t_refs": ["R-002", "Q-01"],
+            },
+            {
+                "id": "RQ-02",
+                "title": "Deleting the default address is not covered",
+                "issue_type": "missing-scenario",
+                "found_by": [f"{TESTER}-F1"],
+                "gap": True,
+                "missing": "What becomes the default when the default address is deleted",
+                "suggested_scenarios": ["Delete the default address, then check out"],
+            },
+        ],
+    )
+    return run.run["requirements_findings"]
+
+
+def test_valid_requirements_run_has_no_errors(run):
+    _make_requirements_run(run)
+    assert _errors(run) == []
+
+
+@pytest.mark.parametrize("key", ["requirement_source", "requirements_analysis"])
+def test_requirements_mode_needs_both_inputs(run, key):
+    _make_requirements_run(run)
+    run.run["run"]["inputs"][key] = None
+    assert _found(_issues(run), "FC-7", f"run.inputs.{key}")
+
+
+def test_quote_that_is_not_in_the_source_is_reported(run):
+    _make_requirements_run(run)[0]["quote"] = "Users can save up to five addresses"
+    assert _found(_issues(run), "FC-7", "requirements_findings[0].quote")
+
+
+def test_quote_that_appears_under_a_different_locator_is_reported(run):
+    _make_requirements_run(run)[0]["locator"] = "Saved addresses ¶3"
+    assert _found(_issues(run), "FC-7", "requirements_findings[0].quote")
+
+
+def test_locator_that_is_not_in_the_source_is_reported(run):
+    _make_requirements_run(run)[0]["locator"] = "Payment ¶1"
+    assert _found(_issues(run), "FC-7", "requirements_findings[0].locator")
+
+
+def test_quote_that_differs_only_in_whitespace_is_valid(run):
+    _make_requirements_run(run)[0]["quote"] = "Users can  save\nmultiple   addresses "
+    assert _errors(run) == []
+
+
+def test_quote_spanning_two_lines_of_the_source_is_reported(run):
+    finding = _make_requirements_run(run)[0]
+    finding["quote"] = "choose one at checkout. The default address"
+    assert _found(_issues(run), "FC-7", "requirements_findings[0].quote")
+
+
+def test_r2t_ref_that_is_not_in_the_analysis_is_reported(run):
+    _make_requirements_run(run)[0]["r2t_refs"] = ["R-002", "S-099"]
+    assert _found(_issues(run), "FC-7", "requirements_findings[0].r2t_refs[1]")
+
+
+def test_gap_needs_no_quote(run):
+    findings = _make_requirements_run(run)
+    assert "quote" not in findings[1]
+    assert _errors(run) == []
+
+
+def test_unreadable_analysis_is_reported(run):
+    _make_requirements_run(run)
+    run.add_file("inputs/analysis.json", "{not json")
+    assert _found(_issues(run), "FC-0", "run.inputs.requirements_analysis")
+
+
+def test_exploratory_mode_does_not_need_the_inputs(run):
+    assert run.run["run"]["inputs"] == {"requirements_analysis": None, "requirement_source": None}
+    assert _errors(run) == []
+
+
+# --- Report: requirements findings -------------------------------------------
+
+
+def test_report_puts_questions_for_the_team_before_suggested_scenarios(run):
+    _make_requirements_run(run)
+    section = _section(_build_report(run), "Requirements findings")
+    questions = section.index("### Questions for the team")
+    scenarios = section.index("### Suggested scenarios and acceptance criteria")
+    assert questions < section.index("Is there a maximum number of saved addresses?") < scenarios
+    for expected in [
+        "Save one more address than the limit",
+        "Given the limit is reached, saving another shows a message",
+        "Delete the default address, then check out",
+    ]:
+        assert section.index(expected) > scenarios
+
+
+def test_report_shows_what_each_requirements_finding_rests_on(run):
+    _make_requirements_run(run)
+    section = _section(_build_report(run), "Requirements findings")
+    for expected in [
+        "RQ-01",
+        "How many addresses can a user save?",
+        "ambiguity",
+        f"`{BUYER}-F1` (impatient-repeat-buyer)",
+        "Users can save multiple addresses",
+        "`Saved addresses ¶2`",
+        "R-002, Q-01",
+        "RQ-02",
+        "What becomes the default when the default address is deleted",
+    ]:
+        assert expected in section
+
+
+def test_requirements_report_has_no_defects_section_and_exploratory_has_no_requirements_section(run):
+    exploratory = _build_report(run)
+    _make_requirements_run(run)
+    requirements = _build_report(run)
+    assert "## Requirements findings" not in exploratory
+    assert "## Confirmed defects" not in requirements
+    assert requirements.index("## Summary") < requirements.index("## Requirements findings") < requirements.index("## Sessions")

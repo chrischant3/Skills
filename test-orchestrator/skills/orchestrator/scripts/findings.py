@@ -262,6 +262,8 @@ def _validate(run: object, run_dir: Path) -> tuple[list[Issue], dict[str, dict]]
         for path, record in items:
             _check_record(check, name, record, path, mode)
     _check_record_paths(check, records, run_dir)
+    if mode == "requirements" and block is not None:
+        _check_requirements_mode(check, block, records["requirements_findings"], run_dir)
     _check_mode_matches_records(check, mode, records)
     _check_accounting(check, sessions, records)
     return check.issues, sessions
@@ -517,6 +519,74 @@ def _check_path(check: _Checker, run_dir: Path, value: str, where: str, folder: 
         check.error("FC-5", where, f"File not found: {value}.")
 
 
+def _check_requirements_mode(check: _Checker, block: dict, findings: list[tuple[str, dict]], run_dir: Path) -> None:
+    """Check requirements findings against the requirements-to-tests outputs they rest on (FC-7)."""
+    inputs = block.get("inputs") if isinstance(block.get("inputs"), dict) else {}
+    source = _read_input(check, inputs, "requirement_source", run_dir)
+    analysis = _read_input(check, inputs, "requirements_analysis", run_dir)
+    if source is not None:
+        lines = source.splitlines()
+        for path, finding in findings:
+            if finding.get("gap") is not True:
+                _check_quote(check, finding, path, lines)
+    if analysis is None:
+        return
+    try:
+        data = json.loads(analysis)
+    except json.JSONDecodeError as error:
+        check.error("FC-0", "run.inputs.requirements_analysis", f"Not valid JSON: {error.msg} at line {error.lineno}.")
+        return
+    known = _analysis_ids(data)
+    for path, finding in findings:
+        refs = finding.get("r2t_refs")
+        for index, ref in enumerate(refs if isinstance(refs, list) else []):
+            if isinstance(ref, str) and ref not in known:
+                check.error("FC-7", f"{path}.r2t_refs[{index}]", f"'{ref}' is not a requirement, question or scenario id in the analysis.")
+
+
+def _read_input(check: _Checker, inputs: dict, key: str, run_dir: Path) -> str | None:
+    """Read one file named in run.inputs. Returns None, having reported why, if it can't be used."""
+    name = inputs.get(key)
+    if not isinstance(name, str) or not name.strip():
+        check.error("FC-7", f"run.inputs.{key}", "Required in requirements mode.")
+        return None
+    if not (run_dir / name).is_file():
+        return None  # Already reported as FC-0 by _check_inputs.
+    try:
+        return (run_dir / name).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        check.error("FC-0", f"run.inputs.{key}", f"Cannot read {name} as UTF-8 text.")
+        return None
+
+
+def _check_quote(check: _Checker, finding: dict, path: str, lines: list[str]) -> None:
+    """A quote must appear, ignoring whitespace, within one source line that carries its locator."""
+    quote, locator = finding.get("quote"), finding.get("locator")
+    if not isinstance(quote, str) or not isinstance(locator, str):
+        return  # Missing or mistyped fields are reported by FC-0 and FC-1.
+    prefix = f"[{locator}] "
+    candidates = [line[len(prefix):] for line in lines if line.startswith(prefix)]
+    if not candidates:
+        check.error("FC-7", f"{path}.locator", f"No line in the requirement source has the locator '{locator}'.")
+    elif not any(_squash(quote) in _squash(text) for text in candidates):
+        check.error("FC-7", f"{path}.quote", f"Not found in the requirement source at '{locator}'.")
+
+
+def _squash(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _analysis_ids(analysis: object) -> set[str]:
+    """The requirement, question and scenario ids in a requirements-to-tests analysis."""
+    ids = set()
+    for key in ("requirements", "questions", "scenarios"):
+        items = analysis.get(key) if isinstance(analysis, dict) else None
+        for item in items if isinstance(items, list) else []:
+            if isinstance(item, dict) and isinstance(item.get("id"), str):
+                ids.add(item["id"])
+    return ids
+
+
 def _check_mode_matches_records(check: _Checker, mode: str | None, records: dict[str, list]) -> None:
     if mode == "requirements" and records["defects"]:
         check.error("FC-8", "defects", "Defects belong to exploratory runs, not requirements runs.")
@@ -586,6 +656,8 @@ def render_report(run: dict, sessions: dict[str, dict]) -> str:
     personas = {entry["id"]: entry.get("persona") or "baseline" for entry in block["sessions"]}
     if block["mode"] == "exploratory":
         lines += _defects_section(run.get("defects") or [], personas)
+    else:
+        lines += _requirements_section(run.get("requirements_findings") or [], personas)
     lines += _sessions_section(block, sessions)
     return "\n".join(lines).rstrip() + "\n"
 
@@ -637,6 +709,43 @@ def _defects_section(defects: list[dict], personas: dict[str, str]) -> list[str]
             lines.append(f"- Confirmed manually, with no repro: {defect['repro_not_possible']}")
         lines.append("")
     return lines
+
+
+def _requirements_section(findings: list[dict], personas: dict[str, str]) -> list[str]:
+    """Questions to take back to the team first, then what to add to the requirement, then the detail."""
+    lines = ["## Requirements findings", ""]
+    if not findings:
+        return lines + ["None.", ""]
+    lines += ["### Questions for the team", ""]
+    questions = [f"- {f['id']}: {f['question']}" for f in findings if f.get("question")]
+    lines += (questions or ["None."]) + [""]
+    lines += ["### Suggested scenarios and acceptance criteria", ""]
+    suggestions = []
+    for finding in findings:
+        for scenario in finding.get("suggested_scenarios") or []:
+            suggestions.append(f"- {finding['id']}, scenario: {scenario}")
+        for criterion in finding.get("suggested_acceptance_criteria") or []:
+            suggestions.append(f"- {finding['id']}, acceptance criterion: {criterion}")
+    lines += (suggestions or ["None."]) + [""]
+    lines += ["### Findings", ""]
+    for finding in findings:
+        lines += [f"#### {finding['id']}: {finding['title']}", ""]
+        lines.append(f"- Issue type: {finding['issue_type']}")
+        lines.append(f"- Found by: {_finders(finding['found_by'], personas)}")
+        if finding.get("r2t_refs"):
+            lines.append(f"- Requirements-to-tests ids: {', '.join(finding['r2t_refs'])}")
+        if finding.get("gap") is True:
+            lines += [f"- Missing from the requirement: {finding['missing']}", ""]
+        else:
+            lines += [f"- Quote, at `{finding['locator']}`:", ""] + _code_block(finding["quote"]) + [""]
+    return lines
+
+
+def _code_block(text: str) -> list[str]:
+    """Fence text so nothing in it renders: the fence is longer than any run of backticks inside."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return [fence, text, fence]
 
 
 def _finders(found_by: list[str], personas: dict[str, str]) -> str:
