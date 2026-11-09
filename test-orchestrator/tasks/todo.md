@@ -138,12 +138,12 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Write the two reference files agents load to produce valid records, following the prompt design rules in SPEC.md.
 
 **Acceptance criteria:**
-- [ ] `findings-schema.md` gives the run file contract and `session-findings.md` the session findings contract, each self-contained (PD-4) and opening with when to load it
-- [ ] A test checks that each JSON example in the two files passes `validate_session` or the run file's shape rules, so the references can't drift from the script
+- [x] `findings-schema.md` gives the run file contract and `session-findings.md` the session findings contract, each self-contained (PD-4) and opening with when to load it
+- [x] A test checks that each JSON example in the two files passes `validate_session` or the run file's shape rules, so the references can't drift from the script
 - [ ] Both files pass a review against the prompt design rules, using the `rules-audit` skill, with no finding that affects behaviour left open
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/`
+- [x] Tests pass: `python3 -m pytest tests/`
 - [ ] The audit report is shown to the user
 
 **Dependencies:** Task 3 (the examples need the shape rules). Can run alongside Tasks 4 to 7

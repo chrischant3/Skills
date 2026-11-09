@@ -93,4 +93,8 @@ The two tracks share nothing and can be built in either order, or in parallel.
 ## Open Questions
 
 - **CI.** This repo has no CI workflow, so tests run locally only. Adding one is outside these two specs. Should it be a task here, or wait until the plugin's own scaffolding is planned?
-- **Installing PyYAML for development.** It isn't installed on this machine. Task 10 needs it. A virtual environment in `test-orchestrator/.venv` (git-ignored) is the suggested way, to leave the system Python alone.
+- **Installing PyYAML for development.** Done for Task 10: `test-orchestrator/.venv`, git-ignored at the repo root. Run tests with `.venv/bin/python -m pytest tests/`.
+- **Should `check-session` also check a session's evidence paths (FC-5)?** Found by the Task 8 audit. Today a bad evidence path in a session file passes `check-session` and only fails `build`, and the test lead may not edit session files. `findings-schema.md` now says to record such a session as `failed`, which the contract already allows. Checking paths in `check-session` would catch it as each session returns. That changes what `check-session` accepts and one existing test, so it waits for the owner's decision.
+- **Handed over from the Task 8 audit**, for the specs that own them:
+  - `orchestrator` and `exploratory-session`: the references state three behaviour rules that belong in those skills (PE-4): don't edit session files, the order of `check-session` and `build`, and writing only to the session's own paths. Move them, with reasons, when the skills are written, and use the references' load triggers word for word in the skills' pointers.
+  - `requirements-mode`: a one-line meaning for each `issue_type` (some overlap, such as `missing-scenario` and `unmet-need`), and how to record a contradiction between two lines when FC-7 checks a quote against one line.

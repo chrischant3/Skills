@@ -1402,3 +1402,72 @@ def test_plain_text_is_not_littered_with_escapes(run):
 def test_markup_checker_catches_unescaped_text(unsafe):
     with pytest.raises(AssertionError):
         _assert_no_live_markup(unsafe + "\n")
+
+
+# --- Reference files stay in step with the script ----------------------------
+
+SKILLS = Path(__file__).resolve().parent.parent / "skills"
+SESSION_REFERENCE = SKILLS / "exploratory-session" / "references" / "session-findings.md"
+RUN_REFERENCE = SKILLS / "orchestrator" / "references" / "findings-schema.md"
+# Rules about a run file's own shape. The rest need session files, evidence or inputs on disk.
+SHAPE_RULES = {"FC-0", "FC-1", "FC-2", "FC-6", "FC-8"}
+
+
+def _json_examples(reference: Path) -> list[object]:
+    text = reference.read_text(encoding="utf-8")
+    return [json.loads(block) for block in re.findall(r"```json\n(.*?)\n```", text, re.S)]
+
+
+def _as_session(example: dict) -> tuple[dict, str]:
+    """A session file, or a single finding wrapped in one, with the session id it belongs to."""
+    if "session" in example:
+        return example, example["session"]["id"]
+    session_id = re.sub(r"-F[0-9]+$", "", example["id"])
+    return {"session": {"id": session_id, "stopped_because": "time-box"}, "findings": [example]}, session_id
+
+
+def test_session_reference_has_an_example_of_each_kind_of_finding():
+    examples = _json_examples(SESSION_REFERENCE)
+    kinds = [finding["kind"] for example in examples for finding in _as_session(example)[0]["findings"]]
+    assert set(kinds) == {"defect", "observation", "requirement-issue"}
+    assert any(e.get("gap") is True for e in examples) and any("quote" in e for e in examples)
+
+
+@pytest.mark.parametrize("index", range(len(_json_examples(SESSION_REFERENCE))))
+def test_session_reference_examples_are_valid(index):
+    data, session_id = _as_session(_json_examples(SESSION_REFERENCE)[index])
+    assert fc.validate_session(data, session_id) == []
+
+
+def test_run_reference_has_an_exploratory_and_a_requirements_example():
+    modes = [example["run"]["mode"] for example in _json_examples(RUN_REFERENCE)]
+    assert sorted(modes) == ["exploratory", "requirements"]
+
+
+@pytest.mark.parametrize("index", range(len(_json_examples(RUN_REFERENCE))))
+def test_run_reference_examples_follow_the_shape_rules(index, tmp_path):
+    example = _json_examples(RUN_REFERENCE)[index]
+    shape_issues = [
+        i for i in fc.validate_run(example, tmp_path)
+        if i.rule in SHAPE_RULES and "not found" not in i.message  # inputs aren't on disk here
+    ]
+    assert shape_issues == []
+
+
+def test_run_reference_lists_every_rule():
+    text = RUN_REFERENCE.read_text(encoding="utf-8")
+    for number in range(10):
+        assert f"| FC-{number} |" in text
+
+
+@pytest.mark.parametrize(
+    "reference, values",
+    [
+        (SESSION_REFERENCE, fc.STOPPED_BECAUSE | fc.FINDING_KINDS | fc.ISSUE_TYPES | fc.EVIDENCE_TYPES),
+        (RUN_REFERENCE, fc.MODES | fc.TARGET_TYPES | fc.SESSION_STATUSES | fc.SEVERITIES | fc.ISSUE_TYPES | fc.EVIDENCE_TYPES),
+    ],
+    ids=["session", "run"],
+)
+def test_references_list_every_allowed_value_the_script_accepts(reference, values):
+    text = reference.read_text(encoding="utf-8")
+    assert [value for value in sorted(values) if f"`{value}`" not in text] == []
