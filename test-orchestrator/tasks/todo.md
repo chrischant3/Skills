@@ -266,13 +266,13 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Ship the starting point authors copy, and tie the README's example to the linter so the two can't drift apart.
 
 **Acceptance criteria:**
-- [ ] `skills/orchestrator/assets/persona-template/` holds `example-persona.md` and `evals/example-persona.json`, and passes `lint` with no errors or warnings
-- [ ] A test reads the example persona out of README.md and passes it through `lint_persona_text`
-- [ ] The template persona passes a review against the prompt design rules, using the `rules-audit` skill
+- [x] `skills/orchestrator/assets/persona-template/` holds `example-persona.md` and `evals/example-persona.json`, and passes `lint` with no errors or warnings
+- [x] A test reads the example persona out of README.md and passes it through `lint_persona_text`
+- [x] The template persona passes a review against the prompt design rules, using the `rules-audit` skill
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/`
-- [ ] `python3 skills/orchestrator/scripts/personas.py lint skills/orchestrator/assets/persona-template/` exits 0
+- [x] Tests pass: `python3 -m pytest tests/`
+- [x] `python3 skills/orchestrator/scripts/personas.py lint skills/orchestrator/assets/persona-template/` exits 0
 
 **Dependencies:** Task 14
 **Files likely touched:** `skills/orchestrator/assets/persona-template/example-persona.md`, `skills/orchestrator/assets/persona-template/evals/example-persona.json`, `tests/test_personas.py`

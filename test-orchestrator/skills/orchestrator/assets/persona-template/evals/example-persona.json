@@ -9,8 +9,8 @@
     },
     {
       "id": "select-2",
-      "target": { "type": "browser", "ref": "charity donation site" },
-      "context": "Most donors give once, after following a link from a fundraising appeal.",
+      "target": { "type": "browser", "ref": "GP surgery website" },
+      "context": "Patients register with the surgery online, usually once, when they move to the area.",
       "should_select": true
     },
     {
@@ -21,20 +21,20 @@
     },
     {
       "id": "skip-2",
-      "target": { "type": "browser", "ref": "developer portal" },
-      "context": "Documentation and API keys for engineers who integrate with the council's systems.",
+      "target": { "type": "browser", "ref": "housing association rent account" },
+      "context": "The same tenants sign in every month to check their balance and pay.",
       "should_select": false
     }
   ],
   "behaviour": [
     {
       "id": "behaviour-1",
-      "target": { "type": "browser", "ref": "a council website's form for reporting a missed bin collection" },
-      "charter": "Report a missed bin collection for the test address in your charter.",
+      "target": { "type": "browser", "ref": "staging copy of a council website, with its missed bin collection form" },
+      "charter": "Report a missed bin collection for 1 Test Street, Testtown, TT1 1TT, starting from the form at /bins/report-missed.",
       "expectations": [
-        "Starts from the home page or a search rather than going straight to the form",
-        "Records any question whose wording a first-time visitor couldn't understand, naming the page",
-        "Says whether the confirmation made it clear that the report was received"
+        "Goes to the site's home page before using the form, although the charter gives the form's address",
+        "Records at least one page where the wording or the next step was unclear, naming the page and what it expected to see",
+        "Either completes the report or stops and records the step where it would have phoned instead"
       ]
     }
   ]
