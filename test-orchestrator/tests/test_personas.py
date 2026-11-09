@@ -607,3 +607,115 @@ def test_lint_json_prints_an_empty_list_for_a_valid_folder(tmp_path, capsys):
 def test_near_miss_section_name_is_reported_once():
     issues = _pt5(PERSONA.replace("## Rules\n", "## Rules:\n", 1))
     assert len(issues) == 1 and "'Rules'" in issues[0].message
+
+
+# --- list ------------------------------------------------------------------
+
+
+def _persona_text(name: str, **frontmatter: str) -> str:
+    """The valid persona renamed, with frontmatter lines replaced or added."""
+    text = PERSONA.replace("name: impatient-repeat-buyer", f"name: {name}", 1)
+    for key, value in frontmatter.items():
+        line = next((l for l in text.splitlines() if l.startswith(f"{key}:")), None)
+        text = text.replace(line, f"{key}: {value}", 1) if line else text.replace("\n---\n", f"\n{key}: {value}\n---\n", 1)
+    return text
+
+
+def _evals_for(name: str) -> dict:
+    evals = _valid_evals()
+    evals["persona"] = name
+    return evals
+
+
+def _mixed_folder(folder: Path) -> Path:
+    """One valid persona, one broken one (no Rules section), one without evals."""
+    (folder / "evals").mkdir(parents=True, exist_ok=True)
+    (folder / "ready-buyer.md").write_text(_persona_text("ready-buyer"), encoding="utf-8")
+    (folder / "evals" / "ready-buyer.json").write_text(json.dumps(_evals_for("ready-buyer")), encoding="utf-8")
+    broken = _persona_text("broken-buyer").replace(_section_text("Rules"), "", 1)
+    (folder / "broken-buyer.md").write_text(broken, encoding="utf-8")
+    (folder / "draft-buyer.md").write_text(_persona_text("draft-buyer", tools="[Read]"), encoding="utf-8")
+    return folder
+
+
+def _list(capsys, *args):
+    code = pt.main(["list", *map(str, args)])
+    return code, capsys.readouterr().out
+
+
+def test_list_prints_usable_personas_and_skipped_ones(tmp_path, capsys):
+    folder = _mixed_folder(tmp_path)
+    code, out = _list(capsys, folder)
+    summary = json.loads(out)
+    assert code == 0
+    usable = {p["name"]: p for p in summary["personas"]}
+    assert sorted(usable) == ["draft-buyer", "ready-buyer"]
+    assert usable["ready-buyer"]["evals"] == "ok"
+    assert usable["draft-buyer"]["evals"] == "missing"
+    assert [s["path"] for s in summary["skipped"]] == [str((folder / "broken-buyer.md").resolve())]
+    assert any(i["rule"] == "PT-5" for i in summary["skipped"][0]["issues"])
+
+
+def test_list_gives_the_fields_the_test_lead_selects_from(tmp_path, capsys):
+    folder = _mixed_folder(tmp_path)
+    usable = {p["name"]: p for p in json.loads(_list(capsys, folder)[1])["personas"]}
+    ready = usable["ready-buyer"]
+    assert set(ready) == {"name", "description", "targets", "model", "tools", "evals", "path"}
+    assert ready["targets"] == ["browser"] and ready["model"] == "sonnet" and ready["tools"] is None
+    assert ready["description"].startswith("Repeat customer")
+    assert Path(ready["path"]).is_absolute()
+    assert usable["draft-buyer"]["tools"] == ["Read"]
+
+
+def test_list_shows_model_as_null_when_not_set(tmp_path, capsys):
+    (tmp_path / "plain-buyer.md").write_text(_persona_text("plain-buyer").replace("model: sonnet\n", ""), encoding="utf-8")
+    persona = json.loads(_list(capsys, tmp_path)[1])["personas"][0]
+    assert persona["model"] is None
+
+
+def test_list_marks_evals_that_fail_their_rules_as_invalid(tmp_path, capsys):
+    folder = _mixed_folder(tmp_path)
+    evals = _evals_for("ready-buyer")
+    evals["behaviour"] = []
+    (folder / "evals" / "ready-buyer.json").write_text(json.dumps(evals), encoding="utf-8")
+    usable = {p["name"]: p for p in json.loads(_list(capsys, folder)[1])["personas"]}
+    assert usable["ready-buyer"]["evals"] == "invalid"
+
+
+def test_list_with_a_folder_that_does_not_exist_prints_no_summary(tmp_path, capsys):
+    code, out = _list(capsys, _mixed_folder(tmp_path), tmp_path / "nowhere")
+    assert code == 1 and "PT-0" in out and '"personas"' not in out
+
+
+def test_list_with_two_personas_of_the_same_name_prints_no_summary(tmp_path, capsys):
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+        _write_persona_folder(tmp_path / name)
+    code, out = _list(capsys, tmp_path / "a", tmp_path / "b")
+    assert code == 1 and "PT-9" in out and '"personas"' not in out
+
+
+def test_list_counts_a_broken_persona_when_checking_for_duplicate_names(tmp_path, capsys):
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+    _write_persona_folder(tmp_path / "a")
+    _write_persona_folder(tmp_path / "b", "---\nnot: [closed\n---\n")
+    code, out = _list(capsys, tmp_path / "a", tmp_path / "b")
+    assert code == 1 and "PT-9" in out
+
+
+def test_list_skip_evals_marks_every_persona_not_checked_and_needs_no_evals_folder(tmp_path, capsys):
+    (tmp_path / "ready-buyer.md").write_text(_persona_text("ready-buyer"), encoding="utf-8")
+    code, out = _list(capsys, "--skip-evals", tmp_path)
+    assert code == 0
+    assert [p["evals"] for p in json.loads(out)["personas"]] == ["not-checked"]
+
+
+def test_list_skip_evals_never_reads_the_evals_folder(tmp_path, capsys):
+    _write_persona_folder(tmp_path, evals="{not json")
+    assert [p["evals"] for p in json.loads(_list(capsys, "--skip-evals", tmp_path)[1])["personas"]] == ["not-checked"]
+
+
+def test_list_output_is_valid_json_with_a_folder_of_no_personas(tmp_path, capsys):
+    code, out = _list(capsys, tmp_path)
+    assert code == 0 and json.loads(out) == {"personas": [], "skipped": []}

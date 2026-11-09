@@ -249,13 +249,13 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Add the command the orchestrator runs to choose personas without loading their files.
 
 **Acceptance criteria:**
-- [ ] On a folder with one valid persona, one broken one and one without evals, `list` prints JSON with the first and third under `personas` (the third with `"evals": "missing"`), the second under `skipped` with its issues, and exits 0
-- [ ] A folder that doesn't exist, or two personas with the same name, makes `list` print the error and no summary, and exit non-zero
-- [ ] `--skip-evals` marks every persona `not-checked` and works on a folder with no `evals/`; paths are absolute; `model` and `tools` are null when not set
+- [x] On a folder with one valid persona, one broken one and one without evals, `list` prints JSON with the first and third under `personas` (the third with `"evals": "missing"`), the second under `skipped` with its issues, and exits 0
+- [x] A folder that doesn't exist, or two personas with the same name, makes `list` print the error and no summary, and exit non-zero
+- [x] `--skip-evals` marks every persona `not-checked` and works on a folder with no `evals/`; paths are absolute; `model` and `tools` are null when not set
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/test_personas.py`
-- [ ] Manual: pipe `list` output through `python3 -m json.tool`
+- [x] Tests pass: `python3 -m pytest tests/test_personas.py`
+- [x] Manual: pipe `list` output through `python3 -m json.tool`
 
 **Dependencies:** Task 13
 **Files likely touched:** `skills/orchestrator/scripts/personas.py`, `tests/test_personas.py`

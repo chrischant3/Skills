@@ -277,17 +277,70 @@ def _read_text(file: Path, issues: list[Issue]) -> str | None:
 def _lint_persona_file(file: Path, text: str) -> list[Issue]:
     """Lint one persona file and its evals file (PT-1 to PT-8, PT-10 to PT-12)."""
     persona, issues = _parse_persona(text, file)
-    evals_path = file.parent / "evals" / f"{file.stem}.json"
-    if not evals_path.is_file():
-        return issues + [Issue("PT-6", str(evals_path), f"No evals file. Add evals/{file.stem}.json beside the persona.")]
-    text = _read_text(evals_path, issues)
+    evals = _evals_issues(file, persona)
+    if evals is None:
+        evals = [Issue("PT-6", str(_evals_path(file)), f"No evals file. Add evals/{file.stem}.json beside the persona.")]
+    return issues + evals
+
+
+def _evals_path(file: Path) -> Path:
+    return file.parent / "evals" / f"{file.stem}.json"
+
+
+def _evals_issues(file: Path, persona: Persona) -> list[Issue] | None:
+    """Read and check a persona's evals file. Returns None if there is no evals file."""
+    path = _evals_path(file)
+    if not path.is_file():
+        return None
+    issues: list[Issue] = []
+    text = _read_text(path, issues)
     if text is None:
         return issues
     try:
         data = json.loads(text)
     except json.JSONDecodeError as error:
-        return issues + [Issue("PT-6", f"{evals_path}:{error.lineno}", f"Not valid JSON: {error.msg}.")]
-    return issues + lint_evals(data, persona, evals_path)
+        return [Issue("PT-6", f"{path}:{error.lineno}", f"Not valid JSON: {error.msg}.")]
+    return lint_evals(data, persona, path)
+
+
+def list_personas(folders: list[Path], skip_evals: bool = False) -> tuple[dict | None, list[Issue]]:
+    """Summarise the usable personas in the folders for the test lead, and the skipped ones.
+
+    Returns (summary, []) normally. A missing folder (PT-0) or two personas with the same name
+    (PT-9) returns (None, those issues) instead: either would quietly change which personas a
+    run uses, so the run has to stop. With skip_evals, evals/ is never read.
+    """
+    fatal = [Issue("PT-0", str(f), "This folder doesn't exist, or isn't a folder.") for f in folders if not f.is_dir()]
+    scan_issues, files = _scan_folders([f for f in folders if f.is_dir()])
+    fatal += [issue for issue in scan_issues if issue.rule == "PT-9"]
+    if fatal:
+        return None, fatal
+    summary: dict = {"personas": [], "skipped": []}
+    for issue in scan_issues:
+        if issue.rule == "PT-0":  # A file that couldn't be read, so may or may not be a persona.
+            summary["skipped"].append({"path": issue.path, "issues": [dataclasses.asdict(issue)]})
+    for file, text in files:
+        persona, issues = _parse_persona(text, file)
+        if any(issue.level == "error" for issue in issues):
+            summary["skipped"].append({"path": str(file), "issues": [dataclasses.asdict(i) for i in issues]})
+            continue
+        summary["personas"].append({
+            "name": persona.name,
+            "description": persona.description,
+            "targets": list(persona.targets),
+            "model": persona.model,
+            "tools": persona.tools,
+            "evals": "not-checked" if skip_evals else _evals_status(file, persona),
+            "path": str(file),
+        })
+    return summary, []
+
+
+def _evals_status(file: Path, persona: Persona) -> str:
+    issues = _evals_issues(file, persona)
+    if issues is None:
+        return "missing"
+    return "invalid" if any(issue.level == "error" for issue in issues) else "ok"
 
 
 @dataclass(frozen=True)
@@ -475,10 +528,19 @@ def main(argv: list[str] | None = None) -> int:
     lint = commands.add_parser("lint", help="check persona folders against the template")
     lint.add_argument("--json", action="store_true", help="print the issues as a JSON list")
     lint.add_argument("folders", nargs="+", type=Path)
+    list_command = commands.add_parser("list", help="print the usable personas as JSON, for the test lead")
+    list_command.add_argument("--skip-evals", action="store_true", help="don't read evals/; mark every persona not-checked")
+    list_command.add_argument("folders", nargs="+", type=Path)
     args = parser.parse_args(argv)
     if yaml is None:
         print("error: PyYAML is needed to read persona frontmatter. Install it with: pip install pyyaml")
         return 1
+    if args.command == "list":
+        summary, fatal = list_personas(args.folders, args.skip_evals)
+        if summary is None:
+            return _report(fatal)
+        print(json.dumps(summary, indent=2))
+        return 0
     issues = lint_folders(args.folders)
     if args.json:
         print(json.dumps([dataclasses.asdict(issue) for issue in issues], indent=2))

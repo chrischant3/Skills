@@ -72,7 +72,7 @@ The two tracks share nothing and can be built in either order, or in parallel.
 - [ ] All tests pass
 - [ ] Review with the user
 
-- [ ] Task 14: `list` gives the test lead its summary
+- [x] Task 14: `list` gives the test lead its summary
 - [ ] Task 15: Template folder, and the README example stays valid
 
 ### Checkpoint: persona-template complete
