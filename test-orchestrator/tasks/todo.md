@@ -211,12 +211,12 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Add the rules on a persona's evals file.
 
 **Acceptance criteria:**
-- [ ] PT-6 and PT-7 are tested: a missing or malformed evals file, a `persona` that doesn't match, missing fields, `"should_select": "false"` as text, an id of `../x`, duplicate ids, and too few cases of each kind
-- [ ] A `target.type` of `cli` is PT-7 and not PT-8; a valid type outside the persona's `targets` is PT-8; a listed target type with no selection case is the PT-12 warning
-- [ ] A persona with no evals file reports PT-6 only
+- [x] PT-6 and PT-7 are tested: a missing or malformed evals file, a `persona` that doesn't match, missing fields, `"should_select": "false"` as text, an id of `../x`, duplicate ids, and too few cases of each kind
+- [x] A `target.type` of `cli` is PT-7 and not PT-8; a valid type outside the persona's `targets` is PT-8; a listed target type with no selection case is the PT-12 warning
+- [x] A persona with no evals file reports PT-6 only
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/test_personas.py`
+- [x] Tests pass: `python3 -m pytest tests/test_personas.py`
 
 **Dependencies:** Task 11
 **Files likely touched:** `skills/orchestrator/scripts/personas.py`, `tests/test_personas.py`

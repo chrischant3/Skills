@@ -13,6 +13,7 @@ Needs Python 3.10+ and PyYAML (pip install pyyaml).
 """
 
 import argparse
+import json
 import re
 import sys
 from dataclasses import dataclass
@@ -33,6 +34,10 @@ SECTIONS = ("Approach", "What you care about", "Output Format", "Rules", "Compos
 MAX_BODY_LINES = 150
 HEADING = re.compile(r"(#{1,6}) (.*)")
 FENCE = re.compile(r"(`{3,}|~{3,})")
+# Eval case ids are likely to become folder names in the eval harness.
+CASE_ID_FORMAT = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+MAX_CASE_ID_LENGTH = 40
+MIN_SELECTED, MIN_SKIPPED, MIN_BEHAVIOUR = 2, 2, 1
 
 
 @dataclass(frozen=True)
@@ -43,6 +48,17 @@ class Issue:
     path: str  # "/abs/agents/buyer.md:2", or "/abs/agents/evals/buyer.json#selection[0].id"
     message: str
     level: str = "error"  # "error" or "warning"
+
+
+@dataclass(frozen=True)
+class Persona:
+    """The frontmatter fields the orchestrator uses. A field that failed its rule is None."""
+
+    name: str  # The file name without .md, which is the persona's identity
+    description: str | None
+    targets: tuple[str, ...] | None
+    model: str | None
+    tools: object | None
 
 
 @dataclass(frozen=True)
@@ -59,13 +75,162 @@ def lint_persona_text(text: str, path: Path) -> list[Issue]:
 
     path is used for the expected name and in each issue. Returns every violation found.
     """
+    return _parse_persona(text, path)[1]
+
+
+def _parse_persona(text: str, path: Path) -> tuple[Persona, list[Issue]]:
+    """Check a persona file and return what could be read from it, with its issues."""
     lines = text.replace("\r\n", "\n").split("\n")
     frontmatter, issues = _read_frontmatter(lines, path)
+    fields = frontmatter.fields or {}
     if frontmatter.fields is not None:
-        issues += _check_fields(frontmatter, path)
+        field_issues = _check_fields(frontmatter, path)
+        issues += field_issues
+        failed = {issue.rule for issue in field_issues}
+    else:
+        failed = {"PT-2", "PT-3", "PT-4"}
     if frontmatter.body_start is not None:  # Without a closing --- the body's start is unknown.
         issues += _check_body(lines, frontmatter.body_start, path)
+    text_or_none = lambda key: fields.get(key) if isinstance(fields.get(key), str) else None
+    persona = Persona(
+        name=path.stem,
+        description=text_or_none("description") if "PT-4" not in failed else None,
+        targets=tuple(fields["targets"]) if "PT-3" not in failed else None,
+        model=text_or_none("model"),
+        tools=fields.get("tools"),
+    )
+    return persona, issues
+
+
+def lint_evals(data: object, persona: Persona, path: Path) -> list[Issue]:
+    """Check a persona's parsed evals file against rules PT-7, PT-8 and PT-12.
+
+    persona.targets is None when the persona's targets failed PT-3; the rules that compare
+    cases with the persona's targets are then skipped. Returns every violation found.
+    """
+    if not isinstance(data, dict):
+        return [Issue("PT-6", str(path), "The evals file must be a JSON object.")]
+    issues: list[Issue] = []
+    at = lambda json_path: f"{path}#{json_path}"
+    if not isinstance(data.get("persona"), str):
+        issues.append(Issue("PT-7", at("persona"), "Missing 'persona': the persona's name, as text."))
+    elif data["persona"] != persona.name:
+        issues.append(Issue("PT-7", at("persona"), f"'persona' must be '{persona.name}', the persona's name."))
+    seen: set[str] = set()
+    selection = _case_list(data, "selection", at, issues)
+    behaviour = _case_list(data, "behaviour", at, issues)
+    for index, case in selection:
+        issues += _check_case(case, f"selection[{index}]", at, seen, persona, "context")
+        if "should_select" not in case:
+            issues.append(Issue("PT-7", at(f"selection[{index}].should_select"), "Missing 'should_select': true or false."))
+        elif not isinstance(case["should_select"], bool):
+            issues.append(Issue("PT-7", at(f"selection[{index}].should_select"), "'should_select' must be true or false, not text."))
+    for index, case in behaviour:
+        issues += _check_case(case, f"behaviour[{index}]", at, seen, persona, "charter")
+        issues += _check_expectations(case, f"behaviour[{index}]", at)
+    issues += _check_case_counts(selection, behaviour, at, "selection" in data and "behaviour" in data)
+    if persona.targets is not None:
+        used = {_target_type(case) for _, case in selection}
+        for target in persona.targets:
+            if target in TARGET_TYPES and target not in used:
+                issues.append(Issue("PT-12", str(path), f"No selection case uses target type '{target}', which the persona lists.", "warning"))
     return issues
+
+
+def _case_list(data: dict, key: str, at, issues: list[Issue]) -> list[tuple[int, dict]]:
+    cases = data.get(key)
+    if not isinstance(cases, list):
+        issues.append(Issue("PT-7", at(key), f"Missing '{key}': a list of cases."))
+        return []
+    valid = []
+    for index, case in enumerate(cases):
+        if isinstance(case, dict):
+            valid.append((index, case))
+        else:
+            issues.append(Issue("PT-7", at(f"{key}[{index}]"), "Each case must be an object."))
+    return valid
+
+
+def _check_case(case: dict, where: str, at, seen: set[str], persona: Persona, text_key: str) -> list[Issue]:
+    """Check the fields every case has: id, target and its describing text."""
+    issues = []
+    case_id = case.get("id")
+    if not isinstance(case_id, str) or not CASE_ID_FORMAT.fullmatch(case_id) or len(case_id) > MAX_CASE_ID_LENGTH:
+        issues.append(Issue("PT-7", at(f"{where}.id"), f"'id' must be lowercase letters, digits and single hyphens, at most {MAX_CASE_ID_LENGTH} characters."))
+    elif case_id in seen:
+        issues.append(Issue("PT-7", at(f"{where}.id"), f"Duplicate id '{case_id}'. Ids are unique across the whole file."))
+    else:
+        seen.add(case_id)
+    target = case.get("target")
+    if not isinstance(target, dict):
+        issues.append(Issue("PT-7", at(f"{where}.target"), "Missing 'target': an object with 'type' and 'ref'."))
+    else:
+        kind = target.get("type")
+        if kind not in TARGET_TYPES:
+            issues.append(Issue("PT-7", at(f"{where}.target.type"), f"'type' must be one of {', '.join(TARGET_TYPES)}."))
+        elif persona.targets is not None and kind not in persona.targets:
+            issues.append(Issue("PT-8", at(f"{where}.target.type"), f"'{kind}' isn't in the persona's targets: {', '.join(persona.targets)}."))
+        if not isinstance(target.get("ref"), str):
+            issues.append(Issue("PT-7", at(f"{where}.target.ref"), "Missing 'ref': text naming the target."))
+    if not isinstance(case.get(text_key), str) or not case[text_key].strip():
+        issues.append(Issue("PT-7", at(f"{where}.{text_key}"), f"'{text_key}' must be non-empty text."))
+    return issues
+
+
+def _check_expectations(case: dict, where: str, at) -> list[Issue]:
+    expectations = case.get("expectations")
+    if not isinstance(expectations, list) or not expectations:
+        return [Issue("PT-7", at(f"{where}.expectations"), "'expectations' must be a list of one or more statements.")]
+    return [
+        Issue("PT-7", at(f"{where}.expectations[{index}]"), "Each expectation must be non-empty text.")
+        for index, item in enumerate(expectations)
+        if not isinstance(item, str) or not item.strip()
+    ]
+
+
+def _check_case_counts(selection: list, behaviour: list, at, lists_present: bool) -> list[Issue]:
+    if not lists_present:
+        return []  # A missing list is already reported.
+    selected = sum(1 for _, case in selection if case.get("should_select") is True)
+    skipped = sum(1 for _, case in selection if case.get("should_select") is False)
+    issues = []
+    if selected < MIN_SELECTED:
+        issues.append(Issue("PT-7", at("selection"), f"Needs at least {MIN_SELECTED} cases with should_select true; has {selected}."))
+    if skipped < MIN_SKIPPED:
+        issues.append(Issue("PT-7", at("selection"), f"Needs at least {MIN_SKIPPED} cases with should_select false; has {skipped}."))
+    if len(behaviour) < MIN_BEHAVIOUR:
+        issues.append(Issue("PT-7", at("behaviour"), f"Needs at least {MIN_BEHAVIOUR} behaviour case."))
+    return issues
+
+
+def _target_type(case: dict) -> object:
+    target = case.get("target")
+    return target.get("type") if isinstance(target, dict) else None
+
+
+def lint_folders(folders: list[Path]) -> list[Issue]:
+    """Lint every persona in the folders, with its evals file. Returns every issue found."""
+    issues: list[Issue] = []
+    for folder in folders:
+        for file in sorted(folder.glob("*.md")):
+            text = file.read_text(encoding="utf-8")
+            if not text.startswith("---"):
+                continue
+            issues += _lint_persona_file(file.resolve(), text)
+    return issues
+
+
+def _lint_persona_file(file: Path, text: str) -> list[Issue]:
+    """Lint one persona file and its evals file (PT-1 to PT-8, PT-10 to PT-12)."""
+    persona, issues = _parse_persona(text, file)
+    evals_path = file.parent / "evals" / f"{file.stem}.json"
+    if not evals_path.is_file():
+        return issues + [Issue("PT-6", str(evals_path), f"No evals file. Add evals/{file.stem}.json beside the persona.")]
+    try:
+        data = json.loads(evals_path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        return issues + [Issue("PT-6", f"{evals_path}:{error.lineno}", f"Not valid JSON: {error.msg}.")]
+    return issues + lint_evals(data, persona, evals_path)
 
 
 @dataclass(frozen=True)
@@ -253,11 +418,7 @@ def main(argv: list[str] | None = None) -> int:
     if yaml is None:
         print("error: PyYAML is needed to read persona frontmatter. Install it with: pip install pyyaml")
         return 1
-    issues = []
-    for folder in args.folders:
-        for file in sorted(folder.glob("*.md")):
-            issues += lint_persona_text(file.read_text(encoding="utf-8"), file.resolve())
-    return _report(issues)
+    return _report(lint_folders(args.folders))
 
 
 if __name__ == "__main__":

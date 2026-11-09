@@ -1,5 +1,6 @@
 """Behaviour tests for scripts/personas.py (the persona template linter)."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -331,6 +332,168 @@ def test_code_block_in_output_format_is_a_warning():
 
 def test_warnings_do_not_make_lint_fail(tmp_path, capsys):
     text = PERSONA.replace("for recording findings.\n", "for recording findings.\n```json\n{}\n```\n", 1)
-    (tmp_path / "impatient-repeat-buyer.md").write_text(text, encoding="utf-8")
+    _write_persona_folder(tmp_path, text)
     assert pt.main(["lint", str(tmp_path)]) == 0
     assert "warning PT-11" in capsys.readouterr().out
+
+
+# --- Evals file (PT-6, PT-7, PT-8, PT-12) -----------------------------------
+
+
+def _valid_evals():
+    return {
+        "persona": "impatient-repeat-buyer",
+        "selection": [
+            {"id": "select-1", "target": {"type": "browser", "ref": "online shop"},
+             "context": "Checkout was rebuilt last sprint; most revenue is repeat customers.", "should_select": True},
+            {"id": "select-2", "target": {"type": "browser", "ref": "ticket booking site"},
+             "context": "Returning visitors book the same route weekly.", "should_select": True},
+            {"id": "skip-1", "target": {"type": "browser", "ref": "public documentation site"},
+             "context": "Read-only content, no accounts or purchases.", "should_select": False},
+            {"id": "skip-2", "target": {"type": "browser", "ref": "internal admin console"},
+             "context": "Used by trained staff to manage stock; no customers.", "should_select": False},
+        ],
+        "behaviour": [
+            {"id": "behaviour-1", "target": {"type": "browser", "ref": "seeded:shop"},
+             "charter": "Buy a previously bought item using saved details.",
+             "expectations": ["Stops retrying a failing step after two attempts and records where it gave up"]},
+        ],
+    }
+
+
+EVALS_PATH = Path("/agents/evals/impatient-repeat-buyer.json")
+
+
+def _persona(targets=("browser",)):
+    """A parsed persona; targets is None when the persona's own targets failed PT-3."""
+    return pt.Persona(name="impatient-repeat-buyer", description="x",
+                      targets=None if targets is None else tuple(targets), model=None, tools=None)
+
+
+def _lint_evals(data, persona=None):
+    return pt.lint_evals(data, persona or _persona(), EVALS_PATH)
+
+
+def _write_persona_folder(folder: Path, text: str = PERSONA, evals: object = None) -> Path:
+    """Write a persona and, unless evals is False, its evals file."""
+    (folder / "impatient-repeat-buyer.md").write_text(text, encoding="utf-8")
+    if evals is not False:
+        (folder / "evals").mkdir(exist_ok=True)
+        content = evals if isinstance(evals, str) else json.dumps(evals if evals is not None else _valid_evals())
+        (folder / "evals" / "impatient-repeat-buyer.json").write_text(content, encoding="utf-8")
+    return folder / "impatient-repeat-buyer.md"
+
+
+def _at(json_path):
+    return f"{EVALS_PATH}#{json_path}"
+
+
+def test_valid_evals_have_no_issues():
+    assert _lint_evals(_valid_evals()) == []
+
+
+@pytest.mark.parametrize(
+    "json_path, mutate",
+    [
+        ("persona", lambda e: e.pop("persona")),
+        ("selection", lambda e: e.pop("selection")),
+        ("behaviour", lambda e: e.pop("behaviour")),
+        ("selection[0].id", lambda e: e["selection"][0].pop("id")),
+        ("selection[0].target", lambda e: e["selection"][0].pop("target")),
+        ("selection[0].target.ref", lambda e: e["selection"][0]["target"].pop("ref")),
+        ("selection[0].context", lambda e: e["selection"][0].update(context="  ")),
+        ("selection[0].should_select", lambda e: e["selection"][0].pop("should_select")),
+        ("behaviour[0].charter", lambda e: e["behaviour"][0].pop("charter")),
+        ("behaviour[0].expectations", lambda e: e["behaviour"][0].update(expectations=[])),
+        ("behaviour[0].expectations[0]", lambda e: e["behaviour"][0].update(expectations=[""])),
+    ],
+)
+def test_missing_or_empty_eval_field_is_reported(json_path, mutate):
+    evals = _valid_evals()
+    mutate(evals)
+    assert _found(_lint_evals(evals), "PT-7", _at(json_path))
+
+
+def test_should_select_written_as_text_is_reported():
+    evals = _valid_evals()
+    evals["selection"][2]["should_select"] = "false"
+    assert _found(_lint_evals(evals), "PT-7", _at("selection[2].should_select"))
+
+
+def test_persona_field_must_match_the_persona_name():
+    evals = _valid_evals()
+    evals["persona"] = "patient-buyer"
+    assert _found(_lint_evals(evals), "PT-7", _at("persona"))
+
+
+@pytest.mark.parametrize("bad_id", ["../x", "Select-1", "select_1", "a" * 41, "-x", ""])
+def test_case_id_must_follow_the_id_format(bad_id):
+    evals = _valid_evals()
+    evals["selection"][0]["id"] = bad_id
+    assert _found(_lint_evals(evals), "PT-7", _at("selection[0].id"))
+
+
+def test_case_ids_are_unique_across_the_whole_file():
+    evals = _valid_evals()
+    evals["behaviour"][0]["id"] = "select-1"
+    assert _found(_lint_evals(evals), "PT-7", _at("behaviour[0].id"))
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda e: e["selection"][1].update(should_select=False),
+        lambda e: e["selection"][3].update(should_select=True),
+        lambda e: e.update(behaviour=[]),
+    ],
+    ids=["one-that-selects", "one-that-skips", "no-behaviour"],
+)
+def test_too_few_cases_of_a_kind_is_reported(mutate):
+    evals = _valid_evals()
+    mutate(evals)
+    assert _found(_lint_evals(evals), "PT-7")
+
+
+def test_unknown_target_type_is_pt7_not_pt8():
+    evals = _valid_evals()
+    evals["selection"][0]["target"]["type"] = "cli"
+    issues = _lint_evals(evals)
+    assert _found(issues, "PT-7", _at("selection[0].target.type")) and not _found(issues, "PT-8")
+
+
+def test_target_type_the_persona_does_not_list_is_pt8():
+    evals = _valid_evals()
+    evals["selection"][0]["target"]["type"] = "api"
+    assert _found(_lint_evals(evals), "PT-8", _at("selection[0].target.type"))
+
+
+def test_target_type_with_no_selection_case_is_a_warning():
+    issues = _lint_evals(_valid_evals(), _persona(("browser", "api")))
+    assert [(i.rule, i.level) for i in issues] == [("PT-12", "warning")]
+
+
+def test_target_rules_are_skipped_when_the_persona_has_no_valid_targets():
+    evals = _valid_evals()
+    evals["selection"][0]["target"]["type"] = "api"
+    assert _lint_evals(evals, _persona(None)) == []
+
+
+def test_evals_that_are_not_an_object_are_pt6():
+    assert _found(_lint_evals([]), "PT-6")
+
+
+def test_persona_with_no_evals_file_reports_pt6_only(tmp_path):
+    _write_persona_folder(tmp_path, evals=False)
+    issues = pt.lint_folders([tmp_path])
+    assert {i.rule for i in issues} == {"PT-6"}
+
+
+def test_evals_file_that_is_not_json_is_pt6(tmp_path):
+    _write_persona_folder(tmp_path, evals="{not json")
+    assert {i.rule for i in pt.lint_folders([tmp_path])} == {"PT-6"}
+
+
+def test_valid_persona_folder_passes_lint(tmp_path, capsys):
+    _write_persona_folder(tmp_path)
+    assert pt.main(["lint", str(tmp_path)]) == 0
+    assert capsys.readouterr().out == ""
