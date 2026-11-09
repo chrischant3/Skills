@@ -163,12 +163,12 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Test the assumption the persona design rests on before building on it. Write the template persona by hand, put it in a scratch project's `.claude/agents/`, and run it as a Claude Code subagent.
 
 **Acceptance criteria:**
-- [ ] A persona file with `name`, `description`, `targets` and the five body sections loads as a subagent and answers a short prompt in character
-- [ ] The result and the Claude Code version are recorded under Resolved Decisions in SPEC-persona-template.md
-- [ ] If the host refuses or drops the persona, stop: the `targets` decision goes back to the user before any other persona task starts
+- [x] A persona file with `name`, `description`, `targets` and the five body sections loads as a subagent and answers a short prompt in character
+- [x] The result and the Claude Code version are recorded under Resolved Decisions in SPEC-persona-template.md
+- [x] If the host refuses or drops the persona, stop: the `targets` decision goes back to the user before any other persona task starts
 
 **Verification:**
-- [ ] Manual check, with the command and output shown to the user
+- [x] Manual check, with the command and output shown to the user
 
 **Dependencies:** None
 **Files likely touched:** `SPEC-persona-template.md`

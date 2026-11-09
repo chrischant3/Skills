@@ -62,7 +62,7 @@ The two tracks share nothing and can be built in either order, or in parallel.
 - [ ] Review with the user
 
 ### Phase 3: persona-template
-- [ ] Task 9: Check that the host accepts a persona with `targets`
+- [x] Task 9: Check that the host accepts a persona with `targets`
 - [ ] Task 10: `lint` checks frontmatter and names
 - [ ] Task 11: `lint` checks the body
 - [ ] Task 12: `lint` checks the evals file

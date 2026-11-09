@@ -288,6 +288,7 @@ def lint_persona_text(text: str, path: Path) -> list[Issue]:
 ## Resolved Decisions
 
 - Target types are a `targets` frontmatter field, not wording in the description.
+- The host accepts `targets`. Checked on 2026-11-09 with Claude Code 2.1.321 (success criterion 4): the template persona, with `targets: [browser]` and `model: sonnet`, was put in a scratch project's `.claude/agents/` and run headless with `claude -p`. It appeared in the session's agent list, ran as a subagent when asked, and answered in character, applying its two-attempts rule. Other hosts are unchecked.
 - Evals sit beside the persona, in `evals/<name>.json`, for shipped and private personas alike.
 - `lint` requires two selection cases that should select, two that shouldn't, and one behaviour case.
 - A persona can be run without evals, but is reported as unvalidated. Evals are required to pass `lint`, and so to be contributed.
