@@ -207,12 +207,12 @@ The script checks every rule below and reports all violations, each with its rul
 | Id | Level | Rule |
 |---|---|---|
 | FC-0 | error | `findings.json`, each completed session's file and each file named in `run.inputs` exist and can be read; the JSON files parse; every field has the expected type. |
-| FC-1 | error | Every required field in the tables above is present, and every field with a fixed list has an allowed value. |
+| FC-1 | error | Every required field in the tables above is present and not blank, every evidence item has the fields its type needs (see Evidence), and every field with a fixed list has an allowed value. |
 | FC-2 | error | Ids are unique within the run and follow the formats in [Ids](#ids). `run.date` matches the date in `run.id`. No session's `persona` is `baseline` or `test-lead`. |
 | FC-3 | error | Each completed session has a file named after its id, whose `session.id` matches. `sessions/` holds no file for a session missing from `run.sessions`. A session id starts with its persona name, or with `baseline` when `persona` is null. Every raw finding id is its session id followed by `-F` and a number. |
 | FC-4 | error | Every raw finding from a completed session appears in at least one `found_by`. Every `found_by` id is such a raw finding, or `"test-lead"` on a defect. A raw finding in more than one record has a distinct `part` on each. |
 | FC-5 | error | Every evidence, `basis`, `repro.path` and `repro.run_log` path resolves inside the run directory, after following symlinks and `..`, and exists. Session evidence is inside `evidence/<its session id>/`; run file evidence and `basis` inside `evidence/test-lead/`; repro files inside `repro/`. |
-| FC-6 | error | Every confirmed defect has at least one evidence item with a `path`, `verification.attempts` ≥ 1, and either a `repro` or a `repro_not_possible` reason. Every `quote` evidence item has a `source`. |
+| FC-6 | error | Every defect, raw or confirmed, has at least one evidence item with a `path`. Every confirmed defect also has `verification.attempts` ≥ 1, and either a `repro` or a `repro_not_possible` reason. |
 | FC-7 | error | In `requirements` mode, `requirement_source` and `requirements_analysis` are both given. Every requirements finding's `quote` appears within a single line of the requirement source that carries its `locator` (ignoring differences in whitespace). Every `r2t_refs` id exists in the analysis. |
 | FC-8 | error | `mode` is `requirements` exactly when `target.type` is `requirement`. Defects appear only in `exploratory` mode, and requirements findings only in `requirements` mode. |
 | FC-9 | warning | A defect uses `repro_not_possible`; a defect was reproduced on its first attempt with no `verification.notes`; a raw `defect` became an observation; a session failed; a session ran an unvalidated persona; a session found nothing and stopped because it was `blocked`; or the run directory has no `.gitignore`. |
@@ -265,7 +265,7 @@ python3 skills/orchestrator/scripts/findings.py build <run-dir>
 python3 -m pytest tests/test_findings.py
 ```
 
-Run from `test-orchestrator/`.
+Run from `test-orchestrator/`. Both commands print one line per issue, as `<level> <rule> <path>: <message>`, and exit non-zero if any issue is an error.
 
 - `check-session` checks one session file on its own: it parses, has its required fields and allowed values, and its ids match its file name. The test lead runs it as each session returns; if it fails, the test lead records the session as `failed`. Session agents don't run the script.
 - `build` runs every rule on the run file and the completed sessions' files, then writes `report.md` to a temporary file and renames it into place, so a crash can't leave a partial report.

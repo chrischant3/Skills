@@ -11,13 +11,13 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Start `findings.py` with the session findings contract, the smaller of the two layers. This also sets up the test folder, the `Issue` type and the CLI's exit codes that every later task builds on.
 
 **Acceptance criteria:**
-- [ ] `validate_session(data, session_id)` returns an issue, with rule id and JSON path, for each missing required field, wrong type and value outside a fixed list, for all three finding kinds
-- [ ] A defect whose only evidence is a quote, a quote with no `source`, and a finding id that isn't `<session id>-F<n>` are each reported
-- [ ] `check-session <file>` prints every issue and exits non-zero; on a valid file it exits 0; on a file that isn't JSON it reports an issue instead of raising
+- [x] `validate_session(data, session_id)` returns an issue, with rule id and JSON path, for each missing required field, wrong type and value outside a fixed list, for all three finding kinds
+- [x] A defect whose only evidence is a quote, a quote with no `source`, and a finding id that isn't `<session id>-F<n>` are each reported
+- [x] `check-session <file>` prints every issue and exits non-zero; on a valid file it exits 0; on a file that isn't JSON it reports an issue instead of raising
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/test_findings.py`
-- [ ] Manual: run `check-session` on a hand-written valid file and on one with two faults; both faults are listed
+- [x] Tests pass: `python3 -m pytest tests/test_findings.py`
+- [x] Manual: run `check-session` on a hand-written valid file and on one with two faults; both faults are listed
 
 **Dependencies:** None
 **Files likely touched:** `skills/orchestrator/scripts/findings.py`, `tests/test_findings.py`, `tests/conftest.py`, `requirements-dev.txt`
