@@ -227,13 +227,13 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Make `lint` work on whole folders, with the folder-level rules and both output formats.
 
 **Acceptance criteria:**
-- [ ] PT-0 is tested: a folder that doesn't exist, a file that isn't UTF-8, and folders with no personas
-- [ ] PT-9 is tested: the same name in two folders is an error; the same folder given twice, or through a symlink, is not. PT-13 (orphan evals file) and PT-14 (a `.md` that isn't a persona) are warnings, and `README.md` is ignored
-- [ ] `lint` prints one line per issue as `<level> <rule> <path>: <message>`, prints JSON with `--json`, and exits non-zero only when there is an error
+- [x] PT-0 is tested: a folder that doesn't exist, a file that isn't UTF-8, and folders with no personas
+- [x] PT-9 is tested: the same name in two folders is an error; the same folder given twice, or through a symlink, is not. PT-13 (orphan evals file) and PT-14 (a `.md` that isn't a persona) are warnings, and `README.md` is ignored
+- [x] `lint` prints one line per issue as `<level> <rule> <path>: <message>`, prints JSON with `--json`, and exits non-zero only when there is an error
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/test_personas.py`
-- [ ] Manual: run `lint` on a fixture folder with three faults and read the output
+- [x] Tests pass: `python3 -m pytest tests/test_personas.py`
+- [x] Manual: run `lint` on a fixture folder with three faults and read the output
 
 **Dependencies:** Task 12
 **Files likely touched:** `skills/orchestrator/scripts/personas.py`, `tests/test_personas.py`

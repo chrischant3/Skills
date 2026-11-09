@@ -13,6 +13,7 @@ Needs Python 3.10+ and PyYAML (pip install pyyaml).
 """
 
 import argparse
+import dataclasses
 import json
 import re
 import sys
@@ -209,15 +210,68 @@ def _target_type(case: dict) -> object:
 
 
 def lint_folders(folders: list[Path]) -> list[Issue]:
-    """Lint every persona in the folders, with its evals file. Returns every issue found."""
-    issues: list[Issue] = []
-    for folder in folders:
-        for file in sorted(folder.glob("*.md")):
-            text = file.read_text(encoding="utf-8")
-            if not text.startswith("---"):
-                continue
-            issues += _lint_persona_file(file.resolve(), text)
+    """Lint every persona in the folders, with its evals file, and the folders themselves.
+
+    Returns every issue found, in folder order. The folders must hold at least one persona
+    between them, because linting nothing would look like a pass.
+    """
+    issues, personas = _scan_folders(folders)
+    if not personas and not any(issue.rule == "PT-0" for issue in issues):
+        issues.append(Issue("PT-0", ", ".join(map(str, folders)), "No persona files found. A persona is a .md file whose first line is '---'."))
+    for file, text in personas:
+        issues += _lint_persona_file(file, text)
     return issues
+
+
+def _scan_folders(folders: list[Path]) -> tuple[list[Issue], list[tuple[Path, str]]]:
+    """Find the persona files in the folders (PT-0, PT-9, PT-13, PT-14).
+
+    Returns the folder-level issues and each readable persona file, by real path, with its text.
+    A folder given twice, or once through a symlink, is read once.
+    """
+    issues: list[Issue] = []
+    personas: list[tuple[Path, str]] = []
+    seen_folders: set[Path] = set()
+    first_seen: dict[str, Path] = {}
+    for folder in folders:
+        if not folder.is_dir():
+            issues.append(Issue("PT-0", str(folder), "This folder doesn't exist, or isn't a folder."))
+            continue
+        real = folder.resolve()
+        if real in seen_folders:
+            continue
+        seen_folders.add(real)
+        names: set[str] = set()
+        for file in sorted(real.glob("*.md")):
+            if file.name.lower() == "readme.md":
+                continue
+            names.add(file.stem)
+            text = _read_text(file, issues)
+            if text is None:
+                continue
+            if text.replace("\r\n", "\n").split("\n", 1)[0].rstrip() != "---":
+                issues.append(Issue("PT-14", str(file), "Not a persona: its first line isn't '---'. It is left alone.", "warning"))
+                continue
+            if file.stem in first_seen:
+                issues.append(Issue("PT-9", str(file), f"Another persona has this name: {first_seen[file.stem]}. Rename one of them."))
+                continue
+            first_seen[file.stem] = file
+            personas.append((file, text))
+        for evals in sorted((real / "evals").glob("*.json")):
+            if evals.stem not in names:
+                issues.append(Issue("PT-13", str(evals), f"No persona '{evals.stem}.md' for this evals file.", "warning"))
+    return issues, personas
+
+
+def _read_text(file: Path, issues: list[Issue]) -> str | None:
+    """Read a file as UTF-8, reporting PT-0 instead of raising."""
+    try:
+        return file.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        issues.append(Issue("PT-0", str(file), "Can't be read as UTF-8 text."))
+    except OSError as error:
+        issues.append(Issue("PT-0", str(file), f"Can't be read: {error.strerror}."))
+    return None
 
 
 def _lint_persona_file(file: Path, text: str) -> list[Issue]:
@@ -226,8 +280,11 @@ def _lint_persona_file(file: Path, text: str) -> list[Issue]:
     evals_path = file.parent / "evals" / f"{file.stem}.json"
     if not evals_path.is_file():
         return issues + [Issue("PT-6", str(evals_path), f"No evals file. Add evals/{file.stem}.json beside the persona.")]
+    text = _read_text(evals_path, issues)
+    if text is None:
+        return issues
     try:
-        data = json.loads(evals_path.read_text(encoding="utf-8"))
+        data = json.loads(text)
     except json.JSONDecodeError as error:
         return issues + [Issue("PT-6", f"{evals_path}:{error.lineno}", f"Not valid JSON: {error.msg}.")]
     return issues + lint_evals(data, persona, evals_path)
@@ -292,10 +349,13 @@ def _check_sections(h2s: list[_Line], content: list[_Line], path: Path) -> list[
         title = line.heading[1]
         name = known.get(title.lower())
         if name is None:
-            near = known.get(re.sub(r"[^a-z ]", "", title.lower()).strip())
-            hint = f" Did you mean '{near}'?" if near else f" The sections are: {', '.join(SECTIONS)}."
-            issues.append(Issue("PT-5", f"{path}:{line.number}", f"Unexpected section '{title}'.{hint}"))
-            continue
+            # A near miss such as "Rules:" is reported as a wrong name and then treated as that
+            # section, so the one fault isn't also reported as a missing section.
+            name = known.get(re.sub(r"[^a-z ]", "", title.lower()).strip())
+            if name is None:
+                issues.append(Issue("PT-5", f"{path}:{line.number}", f"Unexpected section '{title}'. The sections are: {', '.join(SECTIONS)}."))
+                continue
+            issues.append(Issue("PT-5", f"{path}:{line.number}", f"Section '{title}' should be named '{name}'."))
         if name in found:
             issues.append(Issue("PT-5", f"{path}:{line.number}", f"Section '{name}' appears more than once."))
             continue
@@ -413,12 +473,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     lint = commands.add_parser("lint", help="check persona folders against the template")
+    lint.add_argument("--json", action="store_true", help="print the issues as a JSON list")
     lint.add_argument("folders", nargs="+", type=Path)
     args = parser.parse_args(argv)
     if yaml is None:
         print("error: PyYAML is needed to read persona frontmatter. Install it with: pip install pyyaml")
         return 1
-    return _report(lint_folders(args.folders))
+    issues = lint_folders(args.folders)
+    if args.json:
+        print(json.dumps([dataclasses.asdict(issue) for issue in issues], indent=2))
+        return 1 if any(issue.level == "error" for issue in issues) else 0
+    return _report(issues)
 
 
 if __name__ == "__main__":

@@ -66,7 +66,7 @@ The two tracks share nothing and can be built in either order, or in parallel.
 - [x] Task 10: `lint` checks frontmatter and names
 - [x] Task 11: `lint` checks the body
 - [x] Task 12: `lint` checks the evals file
-- [ ] Task 13: `lint` checks folders and prints results
+- [x] Task 13: `lint` checks folders and prints results
 
 ### Checkpoint: a persona can be linted
 - [ ] All tests pass

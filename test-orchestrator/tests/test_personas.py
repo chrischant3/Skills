@@ -497,3 +497,113 @@ def test_valid_persona_folder_passes_lint(tmp_path, capsys):
     _write_persona_folder(tmp_path)
     assert pt.main(["lint", str(tmp_path)]) == 0
     assert capsys.readouterr().out == ""
+
+
+# --- Folders (PT-0, PT-9, PT-13, PT-14) and output -------------------------
+
+
+def test_folder_that_does_not_exist_is_reported(tmp_path):
+    issues = pt.lint_folders([tmp_path / "nowhere"])
+    assert _found(issues, "PT-0", str(tmp_path / "nowhere"))
+
+
+def test_path_that_is_a_file_not_a_folder_is_reported(tmp_path):
+    file = tmp_path / "notes.txt"
+    file.write_text("x", encoding="utf-8")
+    assert _found(pt.lint_folders([file]), "PT-0", str(file))
+
+
+def test_folders_with_no_personas_between_them_are_reported(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    assert _found(pt.lint_folders([tmp_path / "a", tmp_path / "b"]), "PT-0")
+
+
+def test_persona_file_that_is_not_utf8_is_reported(tmp_path):
+    (tmp_path / "broken.md").write_bytes(b"---\nname: caf\xe9\n---\n")
+    assert _found(pt.lint_folders([tmp_path]), "PT-0", str((tmp_path / "broken.md").resolve()))
+
+
+def test_evals_file_that_is_not_utf8_is_reported(tmp_path):
+    _write_persona_folder(tmp_path)
+    (tmp_path / "evals" / "impatient-repeat-buyer.json").write_bytes(b'{"persona": "caf\xe9"}')
+    assert _found(pt.lint_folders([tmp_path]), "PT-0")
+
+
+def test_same_persona_name_in_two_folders_is_reported(tmp_path):
+    for name in ("shipped", "mine"):
+        (tmp_path / name).mkdir()
+        _write_persona_folder(tmp_path / name)
+    issues = pt.lint_folders([tmp_path / "shipped", tmp_path / "mine"])
+    assert _found(issues, "PT-9", str((tmp_path / "mine" / "impatient-repeat-buyer.md").resolve()))
+
+
+def test_same_folder_given_twice_is_not_a_duplicate(tmp_path):
+    _write_persona_folder(tmp_path)
+    assert pt.lint_folders([tmp_path, tmp_path]) == []
+
+
+def test_same_folder_given_through_a_symlink_is_not_a_duplicate(tmp_path):
+    (tmp_path / "real").mkdir()
+    _write_persona_folder(tmp_path / "real")
+    try:
+        (tmp_path / "link").symlink_to(tmp_path / "real", target_is_directory=True)
+    except OSError:
+        pytest.skip("This system can't create symlinks.")
+    assert pt.lint_folders([tmp_path / "real", tmp_path / "link"]) == []
+
+
+def test_evals_file_with_no_persona_is_a_warning(tmp_path):
+    _write_persona_folder(tmp_path)
+    (tmp_path / "evals" / "retired-persona.json").write_text("{}", encoding="utf-8")
+    issues = pt.lint_folders([tmp_path])
+    assert [(i.rule, i.level) for i in issues] == [("PT-13", "warning")]
+
+
+def test_markdown_file_that_is_not_a_persona_is_a_warning(tmp_path):
+    _write_persona_folder(tmp_path)
+    (tmp_path / "notes.md").write_text("# Notes\n", encoding="utf-8")
+    issues = pt.lint_folders([tmp_path])
+    assert [(i.rule, i.level) for i in issues] == [("PT-14", "warning")]
+
+
+@pytest.mark.parametrize("name", ["README.md", "readme.md", "ReadMe.md"])
+def test_readme_is_ignored(tmp_path, name):
+    _write_persona_folder(tmp_path)
+    (tmp_path / name).write_text("# About these personas\n", encoding="utf-8")
+    assert pt.lint_folders([tmp_path]) == []
+
+
+def test_file_whose_first_line_only_starts_with_dashes_is_not_a_persona(tmp_path):
+    _write_persona_folder(tmp_path)
+    (tmp_path / "notes.md").write_text("----\nA horizontal rule\n", encoding="utf-8")
+    assert [i.rule for i in pt.lint_folders([tmp_path])] == ["PT-14"]
+
+
+def test_lint_prints_one_line_per_issue_and_exits_non_zero_on_an_error(tmp_path, capsys):
+    _write_persona_folder(tmp_path, PERSONA.replace("targets: [browser]", "targets: [cli]"), evals=False)
+    (tmp_path / "notes.md").write_text("# Notes\n", encoding="utf-8")
+    assert pt.main(["lint", str(tmp_path)]) == 1
+    lines = capsys.readouterr().out.splitlines()
+    assert any(line.startswith("error PT-3 ") and ":4: " in line for line in lines)
+    assert any(line.startswith("error PT-6 ") for line in lines)
+    assert any(line.startswith("warning PT-14 ") for line in lines)
+
+
+def test_lint_json_prints_the_issues_as_a_list(tmp_path, capsys):
+    _write_persona_folder(tmp_path, evals=False)
+    assert pt.main(["lint", "--json", str(tmp_path)]) == 1
+    issues = json.loads(capsys.readouterr().out)
+    assert [(i["rule"], i["level"]) for i in issues] == [("PT-6", "error")]
+    assert set(issues[0]) == {"rule", "path", "message", "level"}
+
+
+def test_lint_json_prints_an_empty_list_for_a_valid_folder(tmp_path, capsys):
+    _write_persona_folder(tmp_path)
+    assert pt.main(["lint", "--json", str(tmp_path)]) == 0
+    assert json.loads(capsys.readouterr().out) == []
+
+
+def test_near_miss_section_name_is_reported_once():
+    issues = _pt5(PERSONA.replace("## Rules\n", "## Rules:\n", 1))
+    assert len(issues) == 1 and "'Rules'" in issues[0].message
