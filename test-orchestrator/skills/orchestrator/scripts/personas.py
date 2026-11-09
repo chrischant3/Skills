@@ -29,6 +29,10 @@ RESERVED_NAMES = {"baseline", "test-lead"}
 NAME_FORMAT = re.compile(r"[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*")
 MAX_NAME_LENGTH = 40
 MAX_DESCRIPTION_LENGTH = 500
+SECTIONS = ("Approach", "What you care about", "Output Format", "Rules", "Composition")
+MAX_BODY_LINES = 150
+HEADING = re.compile(r"(#{1,6}) (.*)")
+FENCE = re.compile(r"(`{3,}|~{3,})")
 
 
 @dataclass(frozen=True)
@@ -59,7 +63,100 @@ def lint_persona_text(text: str, path: Path) -> list[Issue]:
     frontmatter, issues = _read_frontmatter(lines, path)
     if frontmatter.fields is not None:
         issues += _check_fields(frontmatter, path)
+    if frontmatter.body_start is not None:  # Without a closing --- the body's start is unknown.
+        issues += _check_body(lines, frontmatter.body_start, path)
     return issues
+
+
+@dataclass(frozen=True)
+class _Line:
+    number: int  # Line number in the file
+    text: str
+    heading: tuple[int, str] | None  # (level, title) for a heading outside fenced code
+    in_fence: bool
+
+
+def _body_lines(lines: list[str], start: int) -> list[_Line]:
+    """Classify each body line, so headings inside fenced code blocks aren't counted."""
+    result, fence = [], None
+    for index in range(start, len(lines)):
+        text = lines[index].rstrip()
+        marker = FENCE.match(text)
+        if fence is None and marker:
+            fence = marker.group(1)
+            result.append(_Line(index + 1, text, None, True))
+        elif fence is not None:
+            # A fence closes at a line of the same character, at least as long, and nothing else.
+            if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= len(fence) and text == marker.group(1):
+                fence = None
+            result.append(_Line(index + 1, text, None, True))
+        else:
+            heading = HEADING.fullmatch(text)
+            result.append(_Line(index + 1, text, (len(heading.group(1)), heading.group(2).strip()) if heading else None, False))
+    return result
+
+
+def _check_body(lines: list[str], start: int, path: Path) -> list[Issue]:
+    """Check the body's structure (PT-5) and its two warnings (PT-10, PT-11)."""
+    body = _body_lines(lines, start)
+    content = [line for line in body if line.text.strip()]
+    at = lambda line: f"{path}:{line.number}"
+    issues: list[Issue] = []
+    if not content:
+        return [Issue("PT-5", f"{path}:{start + 1}", "The body is empty.")]
+    if content[0].heading is None or content[0].heading[0] != 1:
+        issues.append(Issue("PT-5", at(content[0]), "The body must start with a '# Title' heading."))
+    for line in content[1:]:
+        if line.heading and line.heading[0] == 1:
+            issues.append(Issue("PT-5", at(line), "Only the first line of the body may be an H1."))
+    h2s = [line for line in content if line.heading and line.heading[0] == 2]
+    opening = content[1:content.index(h2s[0])] if h2s else content[1:]
+    if not any(line.heading is None for line in opening):
+        issues.append(Issue("PT-5", at(content[0]), "Add an opening paragraph after the title, saying who the persona is."))
+    issues += _check_sections(h2s, content, path)
+    if content[-1].number - start > MAX_BODY_LINES:  # Trailing blank lines don't count.
+        issues.append(Issue("PT-10", str(path), f"The body is over {MAX_BODY_LINES} lines; a persona is loaded in full into its session.", "warning"))
+    return issues
+
+
+def _check_sections(h2s: list[_Line], content: list[_Line], path: Path) -> list[Issue]:
+    issues: list[Issue] = []
+    known = {name.lower(): name for name in SECTIONS}
+    found = []
+    for line in h2s:
+        title = line.heading[1]
+        name = known.get(title.lower())
+        if name is None:
+            near = known.get(re.sub(r"[^a-z ]", "", title.lower()).strip())
+            hint = f" Did you mean '{near}'?" if near else f" The sections are: {', '.join(SECTIONS)}."
+            issues.append(Issue("PT-5", f"{path}:{line.number}", f"Unexpected section '{title}'.{hint}"))
+            continue
+        if name in found:
+            issues.append(Issue("PT-5", f"{path}:{line.number}", f"Section '{name}' appears more than once."))
+            continue
+        found.append(name)
+        section = _section_content(line, h2s, content)
+        if not section:
+            issues.append(Issue("PT-5", f"{path}:{line.number}", f"Section '{name}' is empty."))
+        if name == "Output Format":
+            if not any("exploratory-session" in part.text for part in section):
+                issues.append(Issue("PT-5", f"{path}:{line.number}", "Output Format must name the `exploratory-session` skill, which holds the shared format and safety limits."))
+            if any(part.in_fence for part in section):
+                issues.append(Issue("PT-11", f"{path}:{line.number}", "Output Format holds a code block. Point to the shared format instead of defining one.", "warning"))
+    for name in SECTIONS:
+        if name not in found:
+            issues.append(Issue("PT-5", str(path), f"Missing section: {name}."))
+    present = [name for name in SECTIONS if name in found]
+    if found != present:
+        issues.append(Issue("PT-5", str(path), f"Sections must be in this order: {', '.join(SECTIONS)}."))
+    return issues
+
+
+def _section_content(heading: _Line, h2s: list[_Line], content: list[_Line]) -> list[_Line]:
+    """The non-blank lines between an H2 and the next H2, or the end of the file."""
+    following = [line for line in h2s if line.number > heading.number]
+    end = following[0].number if following else float("inf")
+    return [line for line in content if heading.number < line.number < end]
 
 
 def _read_frontmatter(lines: list[str], path: Path) -> tuple[_Frontmatter, list[Issue]]:

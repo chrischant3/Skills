@@ -195,12 +195,12 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Add the body structure rule and its two warnings.
 
 **Acceptance criteria:**
-- [ ] PT-5 is tested: a missing, extra, misordered or empty section; `## Rules:` reported as a wrong name; no opening paragraph; an Output Format section that doesn't name `exploratory-session`
-- [ ] A heading inside a backtick fence or a tilde fence is not counted, `#hashtag` is not a heading, and a section holding only an H3 has content
-- [ ] PT-10 (body over 150 lines) and PT-11 (code block in Output Format) are warnings and don't change the exit code
+- [x] PT-5 is tested: a missing, extra, misordered or empty section; `## Rules:` reported as a wrong name; no opening paragraph; an Output Format section that doesn't name `exploratory-session`
+- [x] A heading inside a backtick fence or a tilde fence is not counted, `#hashtag` is not a heading, and a section holding only an H3 has content
+- [x] PT-10 (body over 150 lines) and PT-11 (code block in Output Format) are warnings and don't change the exit code
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/test_personas.py`
+- [x] Tests pass: `python3 -m pytest tests/test_personas.py`
 
 **Dependencies:** Task 10
 **Files likely touched:** `skills/orchestrator/scripts/personas.py`, `tests/test_personas.py`

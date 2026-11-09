@@ -201,3 +201,136 @@ def test_without_pyyaml_the_commands_say_how_to_install_it(monkeypatch, tmp_path
     monkeypatch.setattr(pt, "yaml", None)
     assert pt.main(["lint", str(tmp_path)]) == 1
     assert "pip install pyyaml" in capsys.readouterr().out
+
+
+# --- Body (PT-5) -----------------------------------------------------------
+
+SECTIONS = ["Approach", "What you care about", "Output Format", "Rules", "Composition"]
+
+
+def _body_line(text: str) -> int:
+    """The file line number of the first line holding this text."""
+    return next(n for n, line in enumerate(PERSONA.splitlines(), start=1) if text in line)
+
+
+def _section_text(name: str) -> str:
+    """One section of the valid persona, heading included, up to the next H2."""
+    start = PERSONA.index(f"## {name}\n")
+    end = PERSONA.find("\n## ", start + 1)
+    return PERSONA[start:] if end == -1 else PERSONA[start:end + 1]
+
+
+def _pt5(text):
+    return [i for i in _lint(text) if i.rule == "PT-5"]
+
+
+@pytest.mark.parametrize("name", SECTIONS)
+def test_missing_section_is_reported(name):
+    issues = _pt5(PERSONA.replace(_section_text(name), "", 1))
+    assert any(name in i.message for i in issues)
+
+
+def test_extra_section_is_reported_at_its_line():
+    text = PERSONA.replace("## Rules\n", "## Notes\nSome notes.\n\n## Rules\n", 1)
+    assert any("Notes" in i.message and i.path == f"{PATH}:{_body_line('## Rules')}" for i in _pt5(text))
+
+
+def test_section_name_with_a_colon_is_reported_as_a_wrong_name():
+    issues = _pt5(PERSONA.replace("## Rules\n", "## Rules:\n", 1))
+    assert any("Rules:" in i.message for i in issues)
+
+
+def test_section_names_ignore_letter_case():
+    assert _lint(PERSONA.replace("## What you care about", "## What You Care About", 1)) == []
+
+
+def test_sections_out_of_order_are_reported():
+    rules, composition = _section_text("Rules"), _section_text("Composition")
+    text = PERSONA.replace(rules, "", 1).replace(composition, composition.rstrip("\n") + "\n\n" + rules, 1)
+    assert any("order" in i.message for i in _pt5(text))
+
+
+def test_repeated_section_is_reported():
+    text = PERSONA + "\n" + _section_text("Rules")
+    assert _pt5(text)
+
+
+def test_empty_section_is_reported():
+    text = PERSONA.replace("## What you care about\nSpeed, saved details, and a clear order confirmation.\n",
+                           "## What you care about\n\n", 1)
+    assert any("What you care about" in i.message and "empty" in i.message for i in _pt5(text))
+
+
+def test_section_holding_only_an_h3_has_content():
+    text = PERSONA.replace("## What you care about\nSpeed, saved details, and a clear order confirmation.\n",
+                           "## What you care about\n### Speed\n", 1)
+    assert _pt5(text) == []
+
+
+def test_body_must_start_with_an_h1():
+    text = PERSONA.replace("# Impatient Repeat Buyer\n", "", 1)
+    assert _pt5(text)
+
+
+def test_body_has_only_one_h1():
+    text = PERSONA.replace("## Rules\n", "# Another title\n\n## Rules\n", 1)
+    assert _pt5(text)
+
+
+def test_body_needs_an_opening_paragraph():
+    text = PERSONA.replace("You are a returning customer who wants to buy something you have bought before, as fast as possible.\n", "", 1)
+    assert any("opening paragraph" in i.message for i in _pt5(text))
+
+
+def test_output_format_must_name_the_exploratory_session_skill():
+    text = PERSONA.replace("Follow the `exploratory-session` skill.", "Write findings as a list.", 1)
+    assert any("exploratory-session" in i.message for i in _pt5(text))
+
+
+@pytest.mark.parametrize("fence", ["```", "~~~", "````"])
+def test_heading_inside_a_fenced_block_is_not_a_heading(fence):
+    text = PERSONA.replace("## Rules\n1.", f"## Rules\n{fence}\n## Not a section\n# Not a title\n{fence}\n1.", 1)
+    assert _pt5(text) == []
+
+
+def test_fence_ends_only_at_a_line_of_the_same_character_at_least_as_long():
+    text = PERSONA.replace("## Rules\n1.", "## Rules\n````\n```\n## Not a section\n~~~~\n````\n1.", 1)
+    assert _pt5(text) == []
+
+
+def test_hashtag_is_not_a_heading():
+    text = PERSONA.replace("## Rules\n1.", "## Rules\n#hashtag on its own line\n1.", 1)
+    assert _pt5(text) == []
+
+
+def test_body_rules_still_run_when_the_yaml_is_invalid():
+    text = PERSONA.replace(PERSONA.splitlines()[2], "description: Use for these sites: shops", 1)
+    text = text.replace(_section_text("Rules"), "", 1)
+    assert _rules(_lint(text)) == {"PT-1", "PT-5"}
+
+
+def test_body_rules_are_skipped_when_the_frontmatter_never_closes():
+    text = PERSONA.replace("model: sonnet\n---\n", "model: sonnet\n", 1)
+    assert _rules(_lint(text)) == {"PT-1"}
+
+
+# --- Body warnings (PT-10, PT-11) -----------------------------------------
+
+
+def test_body_over_150_lines_is_a_warning():
+    text = PERSONA.replace("## Rules\n", "## Rules\n" + "More detail.\n" * 150, 1)
+    issues = [i for i in _lint(text) if i.rule == "PT-10"]
+    assert issues and issues[0].level == "warning" and _rules(_lint(text)) == {"PT-10"}
+
+
+def test_code_block_in_output_format_is_a_warning():
+    text = PERSONA.replace("for recording findings.\n", "for recording findings.\n```json\n{}\n```\n", 1)
+    issues = [i for i in _lint(text) if i.rule == "PT-11"]
+    assert issues and issues[0].level == "warning" and _rules(_lint(text)) == {"PT-11"}
+
+
+def test_warnings_do_not_make_lint_fail(tmp_path, capsys):
+    text = PERSONA.replace("for recording findings.\n", "for recording findings.\n```json\n{}\n```\n", 1)
+    (tmp_path / "impatient-repeat-buyer.md").write_text(text, encoding="utf-8")
+    assert pt.main(["lint", str(tmp_path)]) == 0
+    assert "warning PT-11" in capsys.readouterr().out
