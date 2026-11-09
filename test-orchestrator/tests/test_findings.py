@@ -543,3 +543,132 @@ def test_build_reports_an_unusable_findings_file(run, content, capsys):
 def test_build_reports_a_run_directory_that_does_not_exist(tmp_path, capsys):
     assert fc.main(["build", str(tmp_path / "nowhere")]) == 1
     assert "error FC-0" in capsys.readouterr().out
+
+
+# --- Run file: sessions and their files match (FC-3) ------------------------
+
+
+def test_completed_session_with_no_file_is_reported(run):
+    del run.sessions[TESTER]
+    assert _found(_issues(run), "FC-3", "run.sessions[1].id")
+
+
+def test_session_file_with_no_session_entry_is_reported(run):
+    run.sessions["accessibility-user-1"] = {
+        "session": {"id": "accessibility-user-1", "stopped_because": "time-box"},
+        "findings": [],
+    }
+    assert _found(_issues(run), "FC-3", "sessions/accessibility-user-1.json")
+
+
+def test_session_file_whose_id_differs_from_its_name_is_reported(run):
+    run.sessions[BUYER]["session"]["id"] = TESTER
+    assert _found(_issues(run), "FC-3", f"sessions/{BUYER}.json:session.id")
+
+
+@pytest.mark.parametrize("persona", ["technical-tester", "impatient-repeat", None])
+def test_session_id_must_start_with_its_persona(run, persona):
+    run.run["run"]["sessions"][0]["persona"] = persona
+    assert _found(_issues(run), "FC-3", "run.sessions[0].id")
+
+
+def test_raw_finding_id_from_a_similarly_named_session_is_reported(run):
+    run.sessions[BUYER]["findings"][0]["id"] = "impatient-repeat-buyer-10-F1"
+    assert _found(_issues(run), "FC-3", f"sessions/{BUYER}.json:findings[0].id")
+
+
+# --- Run file: every raw finding is accounted for (FC-4) --------------------
+
+
+def test_raw_finding_in_no_record_is_reported_by_name(run):
+    run.run["unconfirmed"] = []
+
+    issues = [i for i in _issues(run) if i.rule == "FC-4"]
+
+    assert [i.path for i in issues] == [f"sessions/{TESTER}.json:findings[0]"]
+    assert f"{TESTER}-F1" in issues[0].message
+
+
+def test_found_by_naming_an_unknown_finding_is_reported(run):
+    run.run["defects"][0]["found_by"].append(f"{BUYER}-F9")
+    assert _found(_issues(run), "FC-4", "defects[0].found_by[1]")
+
+
+def test_two_sessions_finding_the_same_thing_can_share_a_record(run):
+    run.run["defects"][0]["found_by"].append(f"{TESTER}-F1")
+    run.run["unconfirmed"] = []
+    assert _errors(run) == []
+
+
+def test_defect_can_be_found_by_the_test_lead(run):
+    run.run["defects"].append(dict(run.run["defects"][0], id="D-02", found_by=["test-lead"]))
+    assert _errors(run) == []
+
+
+@pytest.mark.parametrize("records", ["observations", "unconfirmed", "rejected"])
+def test_only_a_defect_can_be_found_by_the_test_lead(run, records):
+    run.run[records][0]["found_by"].append("test-lead")
+    assert _found(_issues(run), "FC-4", f"{records}[0].found_by[1]")
+
+
+def test_finding_split_across_records_needs_a_part_on_each(run):
+    run.run["unconfirmed"][0]["found_by"].append(f"{BUYER}-F1")
+    run.run["defects"][0]["part"] = "The edited address is ignored"
+    issues = _issues(run)
+    assert _found(issues, "FC-4", "unconfirmed[0].part")
+    assert not _found(issues, "FC-4", "defects[0].part")
+
+
+def test_parts_of_a_split_finding_must_differ(run):
+    run.run["unconfirmed"][0]["found_by"].append(f"{BUYER}-F1")
+    run.run["defects"][0]["part"] = "No warning is shown"
+    run.run["unconfirmed"][0]["part"] = "No warning is shown"
+    assert _found(_issues(run), "FC-4", "unconfirmed[0].part")
+
+
+def test_finding_split_with_distinct_parts_is_valid(run):
+    run.run["unconfirmed"][0]["found_by"].append(f"{BUYER}-F1")
+    run.run["defects"][0]["part"] = "The edited address is ignored"
+    run.run["unconfirmed"][0]["part"] = "No warning is shown"
+    assert _errors(run) == []
+
+
+# --- Run file: failed sessions ----------------------------------------------
+
+
+def _fail_tester_session(run):
+    """Record the technical tester's session as failed and drop the records that came from it."""
+    run.run["run"]["sessions"][1].update(status="failed", failure="The agent stopped responding after 4 minutes.")
+    run.run["unconfirmed"] = []
+    run.run["rejected"] = []
+
+
+def test_run_with_a_failed_session_and_no_file_for_it_is_valid(run):
+    _fail_tester_session(run)
+    del run.sessions[TESTER]
+    assert _errors(run) == []
+
+
+def test_failed_session_file_is_not_read(run):
+    _fail_tester_session(run)
+    run.write()
+    (run.path / "sessions" / f"{TESTER}.json").write_text("{truncated", encoding="utf-8")
+    assert [i for i in fc.validate_run(run.run, run.path) if i.level == "error"] == []
+
+
+def test_findings_of_a_failed_session_cannot_be_cited(run):
+    _fail_tester_session(run)
+    run.run["defects"][0]["found_by"].append(f"{TESTER}-F1")
+    assert _found(_issues(run), "FC-4", "defects[0].found_by[1]")
+
+
+def test_report_shows_a_failed_session_and_why(run):
+    _fail_tester_session(run)
+    del run.sessions[TESTER]
+    run.write()
+
+    assert fc.main(["build", str(run.path)]) == 0
+
+    report = run.report.read_text(encoding="utf-8")
+    assert "Sessions: 1 run, 1 failed" in report
+    assert "Status: failed. The agent stopped responding after 4 minutes." in report

@@ -196,7 +196,7 @@ Field meanings:
 - **`rejected.basis`** is the evidence that the behaviour is correct, such as a screenshot of the page text or a quote with its source, so rejecting a finding takes proof, as confirming one does.
 - **Personas on a record** are not stored. The report derives them from the sessions in `found_by`, which handles merged findings and baselines.
 - **`r2t_refs`** point to `R-`, `Q-` or `S-` ids in the `requirements-to-tests` analysis. A `Q-` id means that question. `requirements-to-tests` gaps have no ids, so a gap is referenced through its `question_id` when it has one; otherwise `r2t_refs` is left out.
-- **`inputs.requirement_source`** is the `source.md` that `requirements-to-tests` extracted, which has one `[locator] text` line per block. `inputs.requirements_analysis` is its `analysis.json`.
+- **`inputs.requirement_source`** is the `source.md` that `requirements-to-tests` extracted, which has one `[locator] text` line per block. `inputs.requirements_analysis` is its `analysis.json`. Both paths are relative to the run directory, or absolute.
 
 **Compatibility.** Readers ignore fields they don't know, so adding a field or a record list is a compatible change. Removing or renaming a field, or adding a value to one of the fixed lists above, is a breaking change.
 
@@ -206,7 +206,7 @@ The script checks every rule below and reports all violations, each with its rul
 
 | Id | Level | Rule |
 |---|---|---|
-| FC-0 | error | `findings.json`, each completed session's file and each file named in `run.inputs` exist and can be read; the JSON files parse; every field has the expected type. |
+| FC-0 | error | `findings.json` and each file named in `run.inputs` exist. They, and each completed session's file, can be read; the JSON files parse; every field has the expected type. A completed session with no file at all is FC-3. |
 | FC-1 | error | Every required field in the tables above is present and not blank, every evidence item has the fields its type needs (see Evidence), and every field with a fixed list has an allowed value. |
 | FC-2 | error | Ids are unique within the run and follow the formats in [Ids](#ids). `run.date` matches the date in `run.id`. No session's `persona` is `baseline` or `test-lead`. |
 | FC-3 | error | Each completed session has a file named after its id, whose `session.id` matches. `sessions/` holds no file for a session missing from `run.sessions`. A session id starts with its persona name, or with `baseline` when `persona` is null. Every raw finding id is its session id followed by `-F` and a number. |

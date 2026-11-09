@@ -261,6 +261,7 @@ def _validate(run: object, run_dir: Path) -> tuple[list[Issue], dict[str, dict]]
         for path, record in items:
             _check_record(check, name, record, path, mode)
     _check_mode_matches_records(check, mode, records)
+    _check_accounting(check, sessions, records)
     return check.issues, sessions
 
 
@@ -337,8 +338,13 @@ def _check_session_entry(check: _Checker, entry: object, path: str, seen: set[st
         if session_id in seen:
             check.error("FC-2", f"{path}.id", f"Duplicate id '{session_id}'.")
         seen.add(session_id)
-    if check.text(entry, "persona", path, required=False) in RESERVED_PERSONA_NAMES:
+    persona = check.text(entry, "persona", path, required=False)
+    if persona in RESERVED_PERSONA_NAMES:
         check.error("FC-2", f"{path}.persona", "'baseline' and 'test-lead' are reserved and can't be persona names.")
+    if session_id is not None and (persona is not None or entry.get("persona") is None):
+        owner = persona or "baseline"
+        if not re.fullmatch(re.escape(owner) + r"-[0-9]+", session_id):
+            check.error("FC-3", f"{path}.id", f"Must be '{owner}', a hyphen and a number, such as '{owner}-1'.")
     check.text(entry, "charter", path)
     check.field(entry, "time_box_minutes", path, int)
     check.text(entry, "model", path)
@@ -352,20 +358,26 @@ def _check_session_files(check: _Checker, block: dict, run_dir: Path) -> dict[st
     """Read and check the session file of every completed session. Returns the readable ones."""
     sessions: dict[str, dict] = {}
     entries = block.get("sessions")
-    for entry in entries if isinstance(entries, list) else []:
-        if not isinstance(entry, dict) or entry.get("status") != "completed":
-            continue
+    entries = [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else []
+    known_ids = {entry.get("id") for entry in entries}
+    for index, entry in enumerate(entries):
+        if entry.get("status") != "completed":
+            continue  # A failed session's file, if it left one, is not read.
         session_id = entry.get("id")
         if not isinstance(session_id, str) or not SESSION_ID_FORMAT.fullmatch(session_id):
             continue
         name = f"sessions/{session_id}.json"
         if not (run_dir / name).exists():
+            check.error("FC-3", f"run.sessions[{index}].id", f"No session file at {name}. If the session crashed, record it as failed.")
             continue
         data, issues = _read_json(run_dir / name)
         issues = issues or validate_session(data, session_id)
         check.issues += [Issue(i.rule, f"{name}:{i.path}", i.message, i.level) for i in issues]
         if isinstance(data, dict):
             sessions[session_id] = data
+    for file in sorted((run_dir / "sessions").glob("*.json")):
+        if file.stem not in known_ids:
+            check.error("FC-3", f"sessions/{file.name}", "No session in run.sessions has this file's name as its id.")
     return sessions
 
 
@@ -451,6 +463,54 @@ def _check_mode_matches_records(check: _Checker, mode: str | None, records: dict
         check.error("FC-8", "defects", "Defects belong to exploratory runs, not requirements runs.")
     if mode == "exploratory" and records["requirements_findings"]:
         check.error("FC-8", "requirements_findings", "Requirements findings belong to requirements runs.")
+
+
+def _check_accounting(check: _Checker, sessions: dict[str, dict], records: dict[str, list]) -> None:
+    """Check that every raw finding reaches a record, and every record cites real raw findings."""
+    raw = _raw_finding_paths(sessions)
+    cited_by: dict[str, list[tuple[str, dict]]] = {}
+    for name, items in records.items():
+        for path, record in items:
+            found_by = record.get("found_by")
+            for index, ref in enumerate(found_by if isinstance(found_by, list) else []):
+                where = f"{path}.found_by[{index}]"
+                if ref == "test-lead":
+                    if name != "defects":
+                        check.error("FC-4", where, "Only a defect can be found by the test lead.")
+                elif ref not in raw:
+                    check.error("FC-4", where, f"'{ref}' is not a raw finding from a completed session in this run.")
+                elif (path, record) not in cited_by.setdefault(ref, []):
+                    cited_by[ref].append((path, record))
+    for finding_id, where in raw.items():
+        if finding_id not in cited_by:
+            check.error("FC-4", where, f"Raw finding '{finding_id}' is not accounted for in any record.")
+    for finding_id, citing in cited_by.items():
+        if len(citing) > 1:
+            _check_parts_differ(check, finding_id, citing)
+
+
+def _raw_finding_paths(sessions: dict[str, dict]) -> dict[str, str]:
+    """Map each raw finding id to where it is, such as 'sessions/buyer-1.json:findings[0]'."""
+    paths = {}
+    for session_id, data in sessions.items():
+        findings = data.get("findings")
+        for index, finding in enumerate(findings if isinstance(findings, list) else []):
+            if isinstance(finding, dict) and isinstance(finding.get("id"), str):
+                paths[finding["id"]] = f"sessions/{session_id}.json:findings[{index}]"
+    return paths
+
+
+def _check_parts_differ(check: _Checker, finding_id: str, citing: list[tuple[str, dict]]) -> None:
+    """A raw finding split across records needs each record to say which claim it covers."""
+    seen: set[str] = set()
+    for path, record in citing:
+        part = record.get("part")
+        if not isinstance(part, str) or not part.strip():
+            check.error("FC-4", f"{path}.part", f"Required, because '{finding_id}' is split across several records.")
+        elif part in seen:
+            check.error("FC-4", f"{path}.part", f"Must differ from the other records that cite '{finding_id}'.")
+        else:
+            seen.add(part)
 
 
 def render_report(run: dict, sessions: dict[str, dict]) -> str:

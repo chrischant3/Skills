@@ -45,13 +45,13 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Add the rules that stop a finding disappearing between a session and the report, and let a run with a crashed session still be reported.
 
 **Acceptance criteria:**
-- [ ] FC-3 is tested: a completed session with no file, a file with no session entry, a `session.id` that doesn't match its file name, a session id that doesn't start with its persona, and `buyer-10-F1` inside `buyer-1`'s file
-- [ ] FC-4 is tested: a raw finding in no `found_by`, an unknown `found_by` id, `"test-lead"` on a non-defect, and a raw finding split across two records without distinct `part` values
-- [ ] A run with one failed session and no file for it builds, shows that session as failed, and doesn't require its findings to be accounted for
+- [x] FC-3 is tested: a completed session with no file, a file with no session entry, a `session.id` that doesn't match its file name, a session id that doesn't start with its persona, and `buyer-10-F1` inside `buyer-1`'s file
+- [x] FC-4 is tested: a raw finding in no `found_by`, an unknown `found_by` id, `"test-lead"` on a non-defect, and a raw finding split across two records without distinct `part` values
+- [x] A run with one failed session and no file for it builds, shows that session as failed, and doesn't require its findings to be accounted for
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/test_findings.py`
-- [ ] Success criteria 3 and 4 of the spec hold on the fixture
+- [x] Tests pass: `python3 -m pytest tests/test_findings.py`
+- [x] Success criteria 3 and 4 of the spec hold on the fixture
 
 **Dependencies:** Task 2
 **Files likely touched:** `skills/orchestrator/scripts/findings.py`, `tests/test_findings.py`
@@ -59,8 +59,8 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 
 ## Checkpoint: a run can be validated
 
-- [ ] All tests pass
-- [ ] `build` on the valid fixture writes a report; removing a `found_by` reference fails with FC-4 and leaves no report
+- [x] All tests pass
+- [x] `build` on the valid fixture writes a report; removing a `found_by` reference fails with FC-4 and leaves no report
 - [ ] Review with the user before continuing
 
 ## Phase 2: findings-contract, evidence and report
