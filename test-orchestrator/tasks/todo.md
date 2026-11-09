@@ -104,12 +104,12 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Finish the report (observations, unconfirmed, rejected, build warnings) and add the warning rule, then pin the whole layout with one approved report.
 
 **Acceptance criteria:**
-- [ ] Observations are grouped by persona, derived from `found_by`; one found by two personas appears under each, and one from a baseline session under "baseline"
-- [ ] Each FC-9 warning has a test, is printed, appears at the end of the report and doesn't change the exit code
-- [ ] A complete valid fixture run renders to an approved `tests/fixtures/report.md`, with sections in the spec's order
+- [x] Observations are grouped by persona, derived from `found_by`; one found by two personas appears under each, and one from a baseline session under "baseline"
+- [x] Each FC-9 warning has a test, is printed, appears at the end of the report and doesn't change the exit code
+- [x] A complete valid fixture run renders to an approved `tests/fixtures/report.md`, with sections in the spec's order
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/test_findings.py`
+- [x] Tests pass: `python3 -m pytest tests/test_findings.py`
 - [ ] Manual: the user reads the approved report once, since it is what every user of the skill will see
 
 **Dependencies:** Task 5

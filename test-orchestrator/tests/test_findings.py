@@ -1,6 +1,7 @@
 """Behaviour tests for scripts/findings.py (the findings contract)."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -844,7 +845,8 @@ def test_report_names_the_test_lead_as_finder(run):
     assert "`test-lead` (test lead)" in _section(_build_report(run), "Confirmed defects")
 
 
-def test_report_names_the_baseline_as_finder_for_a_session_with_no_persona(run):
+def _make_buyer_a_baseline(run):
+    """Re-run the buyer's session as a no-persona baseline, keeping its findings and records."""
     run.run["run"]["sessions"][0].update(id="baseline-1", persona=None)
     run.sessions["baseline-1"] = run.sessions.pop(BUYER)
     session = run.sessions["baseline-1"]
@@ -855,6 +857,10 @@ def test_report_names_the_baseline_as_finder_for_a_session_with_no_persona(run):
     run.add_file("evidence/baseline-1/F1.png")
     run.run["defects"][0]["found_by"] = ["baseline-1-F1"]
     run.run["observations"][0]["found_by"] = ["baseline-1-F2"]
+
+
+def test_report_names_the_baseline_as_finder_for_a_session_with_no_persona(run):
+    _make_buyer_a_baseline(run)
     assert "`baseline-1-F1` (baseline)" in _section(_build_report(run), "Confirmed defects")
 
 
@@ -1053,3 +1059,197 @@ def test_requirements_report_has_no_defects_section_and_exploratory_has_no_requi
     assert "## Requirements findings" not in exploratory
     assert "## Confirmed defects" not in requirements
     assert requirements.index("## Summary") < requirements.index("## Requirements findings") < requirements.index("## Sessions")
+
+
+# --- Report: observations, unconfirmed and rejected findings ----------------
+
+
+def _add_tester_observation(run):
+    """Have the technical tester report the buyer's observation too, so two personas share O-01."""
+    run.sessions[TESTER]["findings"].append(
+        {
+            "id": f"{TESTER}-F3",
+            "kind": "observation",
+            "title": "Confirmation is below the fold",
+            "experienced": "Had to scroll to see the order number",
+            "persona_impact": "Easy to miss",
+        }
+    )
+    run.run["observations"][0]["found_by"].append(f"{TESTER}-F3")
+
+
+def _persona_group(section: str, persona: str) -> str:
+    """The text under one persona's `### ` heading in the observations section."""
+    start = section.index(f"### {persona}\n")
+    end = section.find("\n### ", start + 1)
+    return section[start:] if end == -1 else section[start:end]
+
+
+def test_report_groups_observations_by_persona(run):
+    section = _section(_build_report(run), "Observations")
+    group = _persona_group(section, "impatient-repeat-buyer")
+    for expected in ["O-01", "Order confirmation is easy to miss", "`/checkout/done`",
+                     "The confirmation appears below the fold", "A buyer in a hurry may order twice"]:
+        assert expected in group
+
+
+def test_observation_found_by_two_personas_is_listed_under_each(run):
+    _add_tester_observation(run)
+    section = _section(_build_report(run), "Observations")
+    assert "O-01" in _persona_group(section, "impatient-repeat-buyer")
+    assert "O-01" in _persona_group(section, "technical-tester")
+
+
+def test_observation_from_a_baseline_session_is_listed_under_baseline(run):
+    _make_buyer_a_baseline(run)
+    section = _section(_build_report(run), "Observations")
+    assert "O-01" in _persona_group(section, "baseline")
+
+
+def test_report_shows_what_was_tried_for_each_unconfirmed_finding(run):
+    run.run["unconfirmed"][0]["notes"] = "May depend on stock levels."
+    section = _section(_build_report(run), "Unconfirmed findings")
+    for expected in ["U-01", "Basket total wrong after removing an item", f"`{TESTER}-F1` (technical-tester)",
+                     "Repeated the steps three times; the total updated each time", "May depend on stock levels."]:
+        assert expected in section
+
+
+def test_report_shows_the_reason_and_basis_for_each_rejected_finding(run):
+    run.run["rejected"][0]["basis"].append({"type": "quote", "text": "Full-price items only", "source": "/basket"})
+    section = _section(_build_report(run), "Rejected findings")
+    for expected in ["X-01", "Discount code rejected", f"`{TESTER}-F2` (technical-tester)",
+                     "The code applies to full-price items only, as the page states.",
+                     "[evidence/test-lead/X-01.png](evidence/test-lead/X-01.png)",
+                     "```\nFull-price items only\n```", "`/basket`"]:
+        assert expected in section
+
+
+def test_report_sections_follow_the_order_in_the_spec(run):
+    report = _build_report(run)
+    headings = [line for line in report.splitlines() if line.startswith("## ")]
+    assert headings == ["## Summary", "## Confirmed defects", "## Observations", "## Unconfirmed findings",
+                        "## Rejected findings", "## Sessions"]
+
+
+def test_report_marks_a_session_run_by_an_unvalidated_persona(run):
+    run.run["run"]["sessions"][1]["persona_validated"] = False
+    sessions = _section(_build_report(run), "Sessions")
+    assert "Persona: technical-tester (unvalidated: no valid evals)" in sessions
+
+
+# --- Warnings (FC-9) ---------------------------------------------------------
+
+
+def _warnings(run):
+    run.write()
+    return [i for i in fc.validate_run(run.run, run.path) if i.level == "warning"]
+
+
+def _warned(run, path):
+    return any(i.rule == "FC-9" and i.path == path for i in _warnings(run))
+
+
+def test_valid_run_has_no_warnings(run):
+    assert _warnings(run) == []
+
+
+def test_defect_with_no_repro_raises_a_warning(run):
+    del run.run["defects"][0]["repro"]
+    run.run["defects"][0]["repro_not_possible"] = "Timing-dependent race."
+    assert _warned(run, "defects[0].repro_not_possible")
+
+
+def test_defect_reproduced_first_time_with_no_notes_raises_a_warning(run):
+    run.run["defects"][0]["verification"] = {"attempts": 1}
+    assert _warned(run, "defects[0].verification")
+
+
+def test_defect_reproduced_first_time_with_notes_raises_no_warning(run):
+    run.run["defects"][0]["verification"] = {"attempts": 1, "notes": "Reproduced straight away in a clean profile."}
+    assert _warnings(run) == []
+
+
+def test_raw_defect_that_became_an_observation_raises_a_warning(run):
+    run.run["observations"][0]["found_by"].append(f"{TESTER}-F1")
+    run.run["unconfirmed"][0]["part"] = "The total"
+    run.run["observations"][0]["part"] = "How it felt"
+    assert _warned(run, "observations[0].found_by[1]")
+
+
+def test_failed_session_raises_a_warning(run):
+    _fail_tester_session(run)
+    del run.sessions[TESTER]
+    assert _warned(run, "run.sessions[1]")
+
+
+def test_session_with_an_unvalidated_persona_raises_a_warning(run):
+    run.run["run"]["sessions"][1]["persona_validated"] = False
+    assert _warned(run, "run.sessions[1].persona_validated")
+
+
+def test_blocked_session_that_found_nothing_raises_a_warning(run):
+    run.sessions[TESTER].update(findings=[], session={"id": TESTER, "stopped_because": "blocked"})
+    run.run["unconfirmed"] = []
+    run.run["rejected"] = []
+    assert _warned(run, f"sessions/{TESTER}.json:session.stopped_because")
+
+
+def test_run_directory_with_no_gitignore_raises_a_warning(run):
+    (run.path / ".gitignore").unlink()
+    assert _warned(run, ".gitignore")
+
+
+def test_warnings_are_printed_listed_at_the_end_of_the_report_and_do_not_fail_the_build(run, capsys):
+    run.run["run"]["sessions"][1]["persona_validated"] = False
+    run.write()
+
+    assert fc.main(["build", str(run.path)]) == 0
+
+    assert "warning FC-9 run.sessions[1].persona_validated:" in capsys.readouterr().out
+    report = run.report.read_text(encoding="utf-8")
+    assert report.rindex("## ") == report.index("## Build warnings")
+    assert "FC-9 run.sessions[1].persona_validated" in _section(report, "Build warnings")
+
+
+def test_report_has_no_warnings_section_when_there_are_none(run):
+    assert "## Build warnings" not in _build_report(run)
+
+
+# --- Report: the approved layout ---------------------------------------------
+
+APPROVED_REPORT = Path(__file__).parent / "fixtures" / "report.md"
+
+
+def _make_complete_run(run):
+    """Use every part of the report: a manual defect, a shared observation, a failed and an unvalidated session."""
+    _add_defect(
+        run, "D-02", "low",
+        title="Footer link to delivery terms is broken",
+        description="The delivery terms link in the checkout footer returns a not found page.",
+        where="/checkout/done",
+        steps=["Place an order while the sale banner is showing", "Select Delivery terms in the footer"],
+        expected="The delivery terms page opens",
+        actual="A not found page",
+        verification={"attempts": 3, "notes": "Seen twice in three tries, only with the banner."},
+        repro_not_possible="The link only breaks while a sale banner is showing.",
+    )
+    del run.run["defects"][1]["repro"]
+    _add_tester_observation(run)
+    run.run["unconfirmed"][0]["notes"] = "May depend on stock levels."
+    run.run["rejected"][0]["basis"].append({"type": "quote", "text": "Full-price items only", "source": "/basket"})
+    sessions = run.run["run"]["sessions"]
+    sessions[1]["persona_validated"] = False
+    sessions.append({
+        "id": "keyboard-only-user-1",
+        "persona": "keyboard-only-user",
+        "charter": "Complete a purchase using only the keyboard.",
+        "time_box_minutes": 20,
+        "model": "claude-haiku-5-5",
+        "status": "failed",
+        "failure": "The browser could not be started.",
+    })
+
+
+def test_complete_run_renders_to_the_approved_report(run):
+    _make_complete_run(run)
+    assert _build_report(run) == APPROVED_REPORT.read_text(encoding="utf-8")

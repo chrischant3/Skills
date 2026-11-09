@@ -52,7 +52,7 @@ The two tracks share nothing and can be built in either order, or in parallel.
 ### Phase 2: findings-contract, evidence and report
 - [x] Task 4: Evidence, paths and confirmed defects
 - [x] Task 5: Requirements mode
-- [ ] Task 6: Remaining report sections and warnings
+- [x] Task 6: Remaining report sections and warnings
 - [ ] Task 7: Untrusted text can't become markup
 - [ ] Task 8: Reference files for the test lead and for session agents
 

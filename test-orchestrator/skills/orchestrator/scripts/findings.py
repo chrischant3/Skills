@@ -81,6 +81,9 @@ class _Checker:
     def error(self, rule: str, path: str, message: str) -> None:
         self.issues.append(Issue(rule, path, message))
 
+    def warning(self, path: str, message: str) -> None:
+        self.issues.append(Issue("FC-9", path, message, "warning"))
+
     def field(self, obj: dict, key: str, path: str, kind: type, required: bool = True, allow_empty: bool = False):
         """Return obj[key] if it is present with the right type, else report and return None.
 
@@ -266,6 +269,7 @@ def _validate(run: object, run_dir: Path) -> tuple[list[Issue], dict[str, dict]]
         _check_requirements_mode(check, block, records["requirements_findings"], run_dir)
     _check_mode_matches_records(check, mode, records)
     _check_accounting(check, sessions, records)
+    _check_warnings(check, block, sessions, records, run_dir)
     return check.issues, sessions
 
 
@@ -642,8 +646,53 @@ def _check_parts_differ(check: _Checker, finding_id: str, citing: list[tuple[str
             seen.add(part)
 
 
-def render_report(run: dict, sessions: dict[str, dict]) -> str:
-    """Render report.md from a valid run file and its session files, keyed by session id."""
+def _check_warnings(
+    check: _Checker, block: dict | None, sessions: dict[str, dict], records: dict[str, list], run_dir: Path
+) -> None:
+    """Flag what is allowed but worth a reader's attention (FC-9). Warnings never block the build."""
+    for path, defect in records["defects"]:
+        if defect.get("repro_not_possible") is not None:
+            check.warning(f"{path}.repro_not_possible", "Confirmed manually, with no repro.")
+        verification = defect.get("verification")
+        if isinstance(verification, dict) and verification.get("attempts") == 1 and not verification.get("notes"):
+            check.warning(f"{path}.verification", "Reproduced on the first attempt, with no notes on how it was checked.")
+    kinds = _raw_finding_kinds(sessions)
+    for path, observation in records["observations"]:
+        found_by = observation.get("found_by")
+        for index, ref in enumerate(found_by if isinstance(found_by, list) else []):
+            if kinds.get(ref) == "defect":
+                check.warning(f"{path}.found_by[{index}]", f"'{ref}' was reported as a defect but recorded as an observation.")
+    entries = block.get("sessions") if isinstance(block, dict) else None
+    for index, entry in enumerate(entries if isinstance(entries, list) else []):
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("status") == "failed":
+            check.warning(f"run.sessions[{index}]", "This session failed, so part of the plan wasn't covered.")
+        if entry.get("persona_validated") is False:
+            check.warning(f"run.sessions[{index}].persona_validated", "Run by a persona with no valid evals.")
+    for session_id, data in sessions.items():
+        session = data.get("session")
+        if data.get("findings") == [] and isinstance(session, dict) and session.get("stopped_because") == "blocked":
+            check.warning(f"sessions/{session_id}.json:session.stopped_because", "Blocked, and found nothing.")
+    if not (run_dir / ".gitignore").is_file():
+        check.warning(".gitignore", "The run directory has no .gitignore, so its evidence could be committed.")
+
+
+def _raw_finding_kinds(sessions: dict[str, dict]) -> dict[str, str]:
+    kinds = {}
+    for data in sessions.values():
+        findings = data.get("findings")
+        for finding in findings if isinstance(findings, list) else []:
+            if isinstance(finding, dict) and isinstance(finding.get("id"), str):
+                kinds[finding["id"]] = finding.get("kind")
+    return kinds
+
+
+def render_report(run: dict, sessions: dict[str, dict], warnings: list[Issue] = ()) -> str:
+    """Render report.md from a valid run file and its session files, keyed by session id.
+
+    warnings are the build's FC-9 issues, listed at the end of the report.
+    """
     block = run["run"]
     lines = [f"# Test report: `{block['target']['ref']}`", ""]
     if not block["isolated"]:
@@ -658,7 +707,13 @@ def render_report(run: dict, sessions: dict[str, dict]) -> str:
         lines += _defects_section(run.get("defects") or [], personas)
     else:
         lines += _requirements_section(run.get("requirements_findings") or [], personas)
+    lines += _observations_section(run.get("observations") or [], personas)
+    lines += _unconfirmed_section(run.get("unconfirmed") or [], personas)
+    lines += _rejected_section(run.get("rejected") or [], personas)
     lines += _sessions_section(block, sessions)
+    if warnings:
+        lines += ["## Build warnings", ""]
+        lines += [f"- {issue.rule} {issue.path}: {issue.message}" for issue in warnings] + [""]
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -696,8 +751,7 @@ def _defects_section(defects: list[dict], personas: dict[str, str]) -> list[str]
         lines += ["", defect["description"], "", "Steps:", ""]
         lines += [f"{number}. {step}" for number, step in enumerate(defect["steps"], start=1)]
         lines += ["", f"- Expected: {defect['expected']}", f"- Actual: {defect['actual']}"]
-        links = [_link(item["path"]) for item in defect["evidence"] if item.get("path")]
-        lines.append(f"- Evidence: {', '.join(links)}")
+        lines += _evidence_lines(defect["evidence"], "Evidence")
         verification = defect["verification"]
         notes = f" {verification['notes']}" if verification.get("notes") else ""
         attempts = verification["attempts"]
@@ -741,6 +795,69 @@ def _requirements_section(findings: list[dict], personas: dict[str, str]) -> lis
     return lines
 
 
+def _observations_section(observations: list[dict], personas: dict[str, str]) -> list[str]:
+    """Group observations by persona. One that several personas reported is listed under each."""
+    lines = ["## Observations", ""]
+    if not observations:
+        return lines + ["None.", ""]
+    for persona in dict.fromkeys(personas.values()):  # Run order, without repeats.
+        mine = [o for o in observations if persona in _personas_of(o["found_by"], personas)]
+        if not mine:
+            continue
+        lines += [f"### {persona}", ""]
+        for observation in mine:
+            lines += [f"#### {observation['id']}: {observation['title']}", ""]
+            lines.append(f"- Found by: {_finders(observation['found_by'], personas)}")
+            if observation.get("where"):
+                lines.append(f"- Where: `{observation['where']}`")
+            lines.append(f"- Experienced: {observation['experienced']}")
+            lines.append(f"- Why it matters: {observation['why_it_matters']}")
+            lines += _evidence_lines(observation.get("evidence") or [], "Evidence") + [""]
+    return lines
+
+
+def _unconfirmed_section(records: list[dict], personas: dict[str, str]) -> list[str]:
+    lines = ["## Unconfirmed findings", ""]
+    if not records:
+        return lines + ["None.", ""]
+    for record in records:
+        lines += [f"### {record['id']}: {record['title']}", ""]
+        lines.append(f"- Found by: {_finders(record['found_by'], personas)}")
+        lines += ["- Tried:"] + [f"  - {attempt}" for attempt in record["tried"]]
+        if record.get("notes"):
+            lines.append(f"- Notes: {record['notes']}")
+        lines.append("")
+    return lines
+
+
+def _rejected_section(records: list[dict], personas: dict[str, str]) -> list[str]:
+    lines = ["## Rejected findings", ""]
+    if not records:
+        return lines + ["None.", ""]
+    for record in records:
+        lines += [f"### {record['id']}: {record['title']}", ""]
+        lines.append(f"- Found by: {_finders(record['found_by'], personas)}")
+        lines.append(f"- Reason: {record['reason']}")
+        lines += _evidence_lines(record["basis"], "Basis") + [""]
+    return lines
+
+
+def _evidence_lines(items: list[dict], label: str) -> list[str]:
+    """Link evidence files, and show quotes as code blocks with their source."""
+    if not items:
+        return []
+    links = [_link(item["path"]) for item in items if item.get("path")]
+    lines = [f"- {label}: {', '.join(links)}"] if links else [f"- {label}:"]
+    for item in items:
+        if item.get("type") == "quote":
+            lines += ["", f"Quote from `{item['source']}`:", ""] + _code_block(item["text"])
+    return lines
+
+
+def _personas_of(found_by: list[str], personas: dict[str, str]) -> list[str]:
+    return [personas.get(re.sub(r"-F[0-9]+$", "", ref), "unknown") for ref in found_by if ref != "test-lead"]
+
+
 def _code_block(text: str) -> list[str]:
     """Fence text so nothing in it renders: the fence is longer than any run of backticks inside."""
     longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
@@ -770,7 +887,8 @@ def _sessions_section(block: dict, sessions: dict[str, dict]) -> list[str]:
     for entry in block["sessions"]:
         data = sessions.get(entry["id"], {})
         lines += [f"### {entry['id']}", ""]
-        lines.append(f"- Persona: {entry.get('persona') or 'none (baseline)'}")
+        unvalidated = " (unvalidated: no valid evals)" if entry.get("persona_validated") is False else ""
+        lines.append(f"- Persona: {entry.get('persona') or 'none (baseline)'}{unvalidated}")
         lines.append(f"- Charter: {entry['charter']}")
         lines.append(f"- Time box: {entry['time_box_minutes']} minutes")
         lines.append(f"- Model: {entry['model']}")
@@ -811,7 +929,8 @@ def build(run_dir: Path) -> list[Issue]:
         return issues
     # Write to a temporary file and rename it, so a crash can't leave half a report behind.
     temporary = run_dir / ".report.md.tmp"
-    temporary.write_text(render_report(run, sessions), encoding="utf-8")
+    warnings = [issue for issue in issues if issue.level == "warning"]
+    temporary.write_text(render_report(run, sessions, warnings), encoding="utf-8")
     os.replace(temporary, report)
     return issues
 
