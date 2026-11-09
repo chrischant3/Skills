@@ -41,7 +41,7 @@ The two tracks share nothing and can be built in either order, or in parallel.
 
 ### Phase 1: findings-contract, validation
 - [x] Task 1: `check-session` validates one session findings file
-- [ ] Task 2: `build` validates the run file's shape and ids, and writes a summary report
+- [x] Task 2: `build` validates the run file's shape and ids, and writes a summary report
 - [ ] Task 3: Every raw finding is accounted for, and failed sessions are recorded
 
 ### Checkpoint: a run can be validated

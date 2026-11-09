@@ -28,13 +28,13 @@ All paths are relative to `test-orchestrator/`. Every task follows test-driven d
 **Description:** Add the run file layer end to end in its thinnest form: read a run directory, check shape and ids, and write a report holding the summary and the sessions table. Later tasks add rules and report sections to this path.
 
 **Acceptance criteria:**
-- [ ] FC-0, FC-1, FC-2 and FC-8 are each tested with a fixture that breaks only that rule: unreadable or malformed files, missing fields and bad values, id formats and uniqueness, `run.date` against `run.id`, reserved persona names, mode against target type and record type
-- [ ] `build <run-dir>` on a valid fixture writes `report.md` with the summary (target, mode, date, counts, the not-isolated warning) and the sessions section, and exits 0
-- [ ] On any error, `build` lists every issue, exits non-zero and leaves no `report.md`, including when one existed before; the report is written to a temporary file and renamed
+- [x] FC-0, FC-1, FC-2 and FC-8 are each tested with a fixture that breaks only that rule: unreadable or malformed files, missing fields and bad values, id formats and uniqueness, `run.date` against `run.id`, reserved persona names, mode against target type and record type
+- [x] `build <run-dir>` on a valid fixture writes `report.md` with the summary (target, mode, date, counts, the not-isolated warning) and the sessions section, and exits 0
+- [x] On any error, `build` lists every issue, exits non-zero and leaves no `report.md`, including when one existed before; the report is written to a temporary file and renamed
 
 **Verification:**
-- [ ] Tests pass: `python3 -m pytest tests/test_findings.py`
-- [ ] Manual: `build` a fixture run directory and read the report
+- [x] Tests pass: `python3 -m pytest tests/test_findings.py`
+- [x] Manual: `build` a fixture run directory and read the report
 
 **Dependencies:** Task 1
 **Files likely touched:** `skills/orchestrator/scripts/findings.py`, `tests/test_findings.py`, `tests/conftest.py`

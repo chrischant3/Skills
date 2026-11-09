@@ -5,7 +5,7 @@ import json
 import pytest
 
 import findings as fc
-from conftest import SESSION_ID
+from conftest import BUYER, SESSION_ID, TESTER
 
 
 def _found(issues, rule, path=None):
@@ -247,4 +247,299 @@ def test_check_session_reports_a_file_that_is_not_utf8(tmp_path, capsys):
     path = tmp_path / f"{SESSION_ID}.json"
     path.write_bytes(b"\xff\xfe\x00{")
     assert fc.main(["check-session", str(path)]) == 1
+    assert "error FC-0" in capsys.readouterr().out
+
+
+# === Run file ===============================================================
+
+
+def _issues(run):
+    """Write the fixture to disk and validate it as `build` would."""
+    run.write()
+    return fc.validate_run(run.run, run.path)
+
+
+def _errors(run):
+    return [i for i in _issues(run) if i.level == "error"]
+
+
+def test_valid_run_has_no_errors(run):
+    assert _errors(run) == []
+
+
+# --- Run file: required fields and allowed values (FC-1) -------------------
+
+
+@pytest.mark.parametrize("field", ["id", "date", "mode", "target", "isolated", "inputs", "test_lead", "sessions"])
+def test_missing_run_field_is_reported(run, field):
+    del run.run["run"][field]
+    assert _found(_issues(run), "FC-1", f"run.{field}")
+
+
+@pytest.mark.parametrize("field", ["id", "charter", "time_box_minutes", "model", "status"])
+def test_missing_session_entry_field_is_reported(run, field):
+    del run.run["run"]["sessions"][0][field]
+    assert _found(_issues(run), "FC-1", f"run.sessions[0].{field}")
+
+
+@pytest.mark.parametrize(
+    "records, field",
+    [("defects", f) for f in ["id", "title", "severity", "description", "found_by", "where", "steps", "expected", "actual", "evidence", "verification"]]
+    + [("observations", f) for f in ["id", "title", "found_by", "experienced", "why_it_matters", "where"]]
+    + [("unconfirmed", f) for f in ["id", "title", "found_by", "tried"]]
+    + [("rejected", f) for f in ["id", "title", "found_by", "reason", "basis"]],
+)
+def test_missing_record_field_is_reported(run, records, field):
+    del run.run[records][0][field]
+    assert _found(_issues(run), "FC-1", f"{records}[0].{field}")
+
+
+def test_run_file_with_no_record_lists_is_valid(run):
+    run.sessions[BUYER]["findings"] = []
+    run.sessions[TESTER]["findings"] = []
+    for records in ["defects", "observations", "requirements_findings", "unconfirmed", "rejected"]:
+        del run.run[records]
+    assert _errors(run) == []
+
+
+def test_missing_nested_field_is_reported(run):
+    del run.run["defects"][0]["verification"]["attempts"]
+    del run.run["defects"][0]["repro"]["run_log"]
+    del run.run["run"]["target"]["ref"]
+    del run.run["run"]["test_lead"]["model"]
+    paths = {i.path for i in _issues(run) if i.rule == "FC-1"}
+    assert paths >= {"defects[0].verification.attempts", "defects[0].repro.run_log", "run.target.ref", "run.test_lead.model"}
+
+
+def test_failed_session_needs_a_reason(run):
+    run.run["run"]["sessions"][1]["status"] = "failed"
+    assert _found(_issues(run), "FC-1", "run.sessions[1].failure")
+
+
+def test_baseline_session_may_have_no_persona(run):
+    entry = run.run["run"]["sessions"][1]
+    entry.update(id="baseline-1", persona=None)
+    run.sessions["baseline-1"] = run.sessions.pop(TESTER)
+    run.sessions["baseline-1"]["session"]["id"] = "baseline-1"
+    for number, finding in enumerate(run.sessions["baseline-1"]["findings"], start=1):
+        finding["id"] = f"baseline-1-F{number}"
+    run.run["unconfirmed"][0]["found_by"] = ["baseline-1-F1"]
+    run.run["rejected"][0]["found_by"] = ["baseline-1-F2"]
+    assert not _found(_issues(run), "FC-1", "run.sessions[1].persona")
+
+
+@pytest.mark.parametrize(
+    "path, mutate",
+    [
+        ("run.mode", lambda r: r["run"].update(mode="smoke")),
+        ("run.target.type", lambda r: r["run"]["target"].update(type="cli")),
+        ("run.sessions[0].status", lambda r: r["run"]["sessions"][0].update(status="done")),
+        ("defects[0].severity", lambda r: r["defects"][0].update(severity="critical")),
+        ("rejected[0].basis[0].type", lambda r: r["rejected"][0]["basis"][0].update(type="hunch")),
+    ],
+)
+def test_run_value_outside_the_allowed_list_is_reported(run, path, mutate):
+    mutate(run.run)
+    assert _found(_issues(run), "FC-1", path)
+
+
+# --- Run file: unreadable input and wrong types (FC-0) ----------------------
+
+
+@pytest.mark.parametrize(
+    "path, mutate",
+    [
+        ("run", lambda r: r.update(run=[])),
+        ("run.isolated", lambda r: r["run"].update(isolated="yes")),
+        ("run.sessions", lambda r: r["run"].update(sessions={})),
+        ("run.sessions[0].time_box_minutes", lambda r: r["run"]["sessions"][0].update(time_box_minutes="20")),
+        ("run.sessions[0].total_tokens", lambda r: r["run"]["sessions"][0].update(total_tokens=True)),
+        ("defects", lambda r: r.update(defects="none")),
+        ("defects[0]", lambda r: r["defects"].__setitem__(0, "D-01")),
+        ("defects[0].found_by", lambda r: r["defects"][0].update(found_by="buyer")),
+        ("defects[0].verification", lambda r: r["defects"][0].update(verification=2)),
+    ],
+)
+def test_run_wrong_type_is_reported_not_raised(run, path, mutate):
+    mutate(run.run)
+    assert _found(_issues(run), "FC-0", path)
+
+
+def test_malformed_session_file_is_reported(run):
+    run.write()
+    (run.path / "sessions" / f"{BUYER}.json").write_text("{not json", encoding="utf-8")
+    issues = fc.validate_run(run.run, run.path)
+    assert any(i.rule == "FC-0" and i.path.startswith(f"sessions/{BUYER}.json") for i in issues)
+
+
+def test_faults_inside_a_session_file_are_reported_with_the_file_name(run):
+    del run.sessions[BUYER]["findings"][0]["title"]
+    assert _found(_issues(run), "FC-1", f"sessions/{BUYER}.json:findings[0].title")
+
+
+def test_input_file_that_does_not_exist_is_reported(run):
+    run.run["run"]["inputs"]["requirement_source"] = "missing/source.md"
+    assert _found(_issues(run), "FC-0", "run.inputs.requirement_source")
+
+
+# --- Run file: ids and dates (FC-2) -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "records, bad_id",
+    [("defects", "D-1"), ("defects", "X-01"), ("observations", "O-1a"), ("unconfirmed", "u-01"), ("rejected", "X01")],
+)
+def test_record_id_must_follow_its_format(run, records, bad_id):
+    run.run[records][0]["id"] = bad_id
+    assert _found(_issues(run), "FC-2", f"{records}[0].id")
+
+
+def test_record_ids_with_more_than_two_digits_are_valid(run):
+    run.run["defects"][0]["id"] = "D-100"
+    assert not _found(_issues(run), "FC-2")
+
+
+def test_duplicate_record_ids_are_reported(run):
+    run.run["defects"].append(dict(run.run["defects"][0], found_by=["test-lead"]))
+    assert _found(_issues(run), "FC-2", "defects[1].id")
+
+
+def test_duplicate_session_ids_are_reported(run):
+    run.run["run"]["sessions"].append(dict(run.run["run"]["sessions"][0]))
+    assert _found(_issues(run), "FC-2", "run.sessions[2].id")
+
+
+def test_session_entry_id_must_follow_the_id_format(run):
+    run.run["run"]["sessions"][0]["id"] = "Impatient Buyer"
+    assert _found(_issues(run), "FC-2", "run.sessions[0].id")
+
+
+@pytest.mark.parametrize("date", ["09/11/2026", "2026-13-01", "2026-11-9"])
+def test_run_date_must_be_a_real_iso_date(run, date):
+    run.run["run"]["date"] = date
+    assert _found(_issues(run), "FC-2", "run.date")
+
+
+def test_run_date_must_match_the_date_in_the_run_id(run):
+    run.run["run"]["date"] = "2026-11-10"
+    assert _found(_issues(run), "FC-2", "run.id")
+
+
+@pytest.mark.parametrize("persona", ["baseline", "test-lead"])
+def test_reserved_names_cannot_be_personas(run, persona):
+    run.run["run"]["sessions"][0]["persona"] = persona
+    assert _found(_issues(run), "FC-2", "run.sessions[0].persona")
+
+
+# --- Run file: mode, target and record types agree (FC-8) -------------------
+
+
+def test_requirements_mode_needs_a_requirement_target(run):
+    run.run["run"]["mode"] = "requirements"
+    assert _found(_issues(run), "FC-8", "run.mode")
+
+
+def test_requirement_target_needs_requirements_mode(run):
+    run.run["run"]["target"]["type"] = "requirement"
+    assert _found(_issues(run), "FC-8", "run.mode")
+
+
+def test_defects_are_not_allowed_in_requirements_mode(run):
+    run.run["run"].update(mode="requirements", target={"type": "requirement", "ref": "Story 14"})
+    assert _found(_issues(run), "FC-8", "defects")
+
+
+def test_requirements_findings_are_not_allowed_in_exploratory_mode(run):
+    run.run["requirements_findings"] = [
+        {"id": "RQ-01", "title": "Limit unclear", "issue_type": "ambiguity", "found_by": [f"{BUYER}-F2"],
+         "question": "Is there a limit?", "quote": "multiple addresses", "locator": "L14"}
+    ]
+    assert _found(_issues(run), "FC-8", "requirements_findings")
+
+
+# --- build command ----------------------------------------------------------
+
+
+def test_build_writes_a_report_and_exits_zero(run):
+    assert fc.main(["build", str(run.path)]) == 0
+    assert run.report.exists()
+
+
+def test_report_summary_shows_the_run_and_a_count_for_each_category(run):
+    fc.main(["build", str(run.path)])
+    report = run.report.read_text(encoding="utf-8")
+    for expected in [
+        "https://shop.staging.example",
+        "exploratory",
+        "2026-11-09",
+        "Sessions: 2 run, 0 failed",
+        "Confirmed defects: 1",
+        "Observations: 1",
+        "Unconfirmed findings: 1",
+        "Rejected findings: 1",
+    ]:
+        assert expected in report
+
+
+def test_report_lists_each_session_with_its_charter_and_what_it_covered(run):
+    fc.main(["build", str(run.path)])
+    report = run.report.read_text(encoding="utf-8")
+    sessions = report[report.index("## Sessions"):]
+    for expected in [BUYER, "Buy a previously bought item using saved details.", "claude-sonnet-5-5",
+                     "time-box", "84,852", "20 min 3 s", "checkout; saved addresses", TESTER]:
+        assert expected in sessions
+
+
+def test_report_warns_at_the_top_when_sessions_were_not_isolated(run):
+    run.run["run"]["isolated"] = False
+    run.write()
+    fc.main(["build", str(run.path)])
+    report = run.report.read_text(encoding="utf-8")
+    assert "not isolated" in report
+    assert report.index("not isolated") < report.index("## Summary")
+
+
+def test_isolated_run_has_no_isolation_warning(run):
+    fc.main(["build", str(run.path)])
+    assert "not isolated" not in run.report.read_text(encoding="utf-8")
+
+
+def test_build_lists_every_error_and_writes_no_report(run, capsys):
+    del run.run["defects"][0]["title"]
+    run.run["run"]["mode"] = "smoke"
+    run.write()
+
+    assert fc.main(["build", str(run.path)]) == 1
+
+    out = capsys.readouterr().out
+    assert "error FC-1 defects[0].title:" in out
+    assert "error FC-1 run.mode:" in out
+    assert not run.report.exists()
+
+
+def test_failed_build_removes_an_earlier_report(run):
+    fc.main(["build", str(run.path)])
+    del run.run["run"]["mode"]
+    run.write()
+
+    fc.main(["build", str(run.path)])
+
+    assert not run.report.exists()
+
+
+def test_build_leaves_no_temporary_files_behind(run):
+    fc.main(["build", str(run.path)])
+    assert sorted(p.name for p in run.path.iterdir() if p.is_file()) == [".gitignore", "findings.json", "report.md"]
+
+
+@pytest.mark.parametrize("content", ["{not json", "[]", None])
+def test_build_reports_an_unusable_findings_file(run, content, capsys):
+    target = run.path / "findings.json"
+    target.unlink() if content is None else target.write_text(content, encoding="utf-8")
+    assert fc.main(["build", str(run.path)]) == 1
+    assert "error FC-0" in capsys.readouterr().out
+
+
+def test_build_reports_a_run_directory_that_does_not_exist(tmp_path, capsys):
+    assert fc.main(["build", str(tmp_path / "nowhere")]) == 1
     assert "error FC-0" in capsys.readouterr().out

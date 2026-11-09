@@ -3,6 +3,10 @@
 
 Usage:
     findings.py check-session <run-dir>/sessions/<session-id>.json
+    findings.py build <run-dir>
+
+`build` validates findings.json and the session files, then writes report.md. If anything is
+wrong it writes no report and removes an earlier one, so a stale report can't survive.
 
 The contract is defined in SPEC-findings-contract.md. Every violation is reported in one pass,
 each with its rule id (FC-0 to FC-9) and the JSON path of the fault. Nothing is ever raised
@@ -10,7 +14,9 @@ for bad input: an unreadable file or a wrong type is reported like any other vio
 """
 
 import argparse
+import datetime
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -22,7 +28,25 @@ ISSUE_TYPES = {"ambiguity", "missing-scenario", "contradiction", "untestable", "
 FILE_EVIDENCE_TYPES = {"screenshot", "response", "log"}
 EVIDENCE_TYPES = FILE_EVIDENCE_TYPES | {"quote"}
 
+MODES = {"exploratory", "requirements"}
+TARGET_TYPES = {"browser", "api", "requirement"}
+SESSION_STATUSES = {"completed", "failed"}
+SEVERITIES = {"high", "medium", "low"}
+RESERVED_PERSONA_NAMES = {"baseline", "test-lead"}
+
 SESSION_ID_FORMAT = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*-[0-9]+")
+RUN_ID_FORMAT = re.compile(r"\d{4}-\d{2}-\d{2}-[a-z0-9]+(-[a-z0-9]+)*")
+DATE_FORMAT = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+# The triaged record lists in a run file, with the id prefix each one uses.
+RECORD_PREFIXES = {"defects": "D", "observations": "O", "requirements_findings": "RQ", "unconfirmed": "U", "rejected": "X"}
+RECORD_LABELS = {
+    "defects": "Confirmed defects",
+    "observations": "Observations",
+    "requirements_findings": "Requirements findings",
+    "unconfirmed": "Unconfirmed findings",
+    "rejected": "Rejected findings",
+}
 
 # Required text fields for each kind of raw finding, beyond id, kind and title.
 FINDING_TEXT_FIELDS = {
@@ -170,9 +194,11 @@ def _check_finding_id(check: _Checker, finding: dict, path: str, session_id: str
     seen.add(finding_id)
 
 
-def _check_evidence_items(check: _Checker, record: dict, path: str, key: str = "evidence", required: bool = True) -> list:
+def _check_evidence_items(
+    check: _Checker, record: dict, path: str, key: str = "evidence", required: bool = True, allow_empty: bool = True
+) -> list:
     """Check each evidence item's own fields. Returns the items that are objects."""
-    items = check.field(record, key, path, list, required, allow_empty=True)
+    items = check.field(record, key, path, list, required, allow_empty)
     valid = []
     for index, item in enumerate(items or []):
         item_path = f"{path}.{key}[{index}]"
@@ -207,6 +233,307 @@ def _check_quote_or_gap(check: _Checker, finding: dict, path: str) -> None:
         check.error("FC-1", path, "Needs either 'quote' and 'locator', or 'gap': true and 'missing'.")
 
 
+def validate_run(run: object, run_dir: Path) -> list[Issue]:
+    """Check a run file and its session files against the contract.
+
+    run is the parsed findings.json and run_dir the directory it came from. Returns every
+    violation found. The run is valid if no issue has level "error".
+    """
+    return _validate(run, run_dir)[0]
+
+
+def _validate(run: object, run_dir: Path) -> tuple[list[Issue], dict[str, dict]]:
+    """Validate a run. Also returns the session files that were read, keyed by session id."""
+    check = _Checker()
+    if not isinstance(run, dict):
+        check.error("FC-0", "(file)", "Expected a JSON object.")
+        return check.issues, {}
+
+    block = check.field(run, "run", "", dict)
+    mode = None
+    sessions: dict[str, dict] = {}
+    if block is not None:
+        mode = _check_run_block(check, block, run_dir)
+        sessions = _check_session_files(check, block, run_dir)
+    records = {name: _record_list(check, run, name) for name in RECORD_PREFIXES}
+    _check_record_ids(check, records)
+    for name, items in records.items():
+        for path, record in items:
+            _check_record(check, name, record, path, mode)
+    _check_mode_matches_records(check, mode, records)
+    return check.issues, sessions
+
+
+def _check_run_block(check: _Checker, block: dict, run_dir: Path) -> str | None:
+    """Check the `run` object. Returns the mode when it is valid, for rules that depend on it."""
+    _check_run_id_and_date(check, block)
+    mode = check.choice(block, "mode", "run", MODES)
+    target = check.field(block, "target", "run", dict)
+    target_type = None
+    if target is not None:
+        target_type = check.choice(target, "type", "run.target", TARGET_TYPES)
+        check.text(target, "ref", "run.target")
+    if mode and target_type and (mode == "requirements") != (target_type == "requirement"):
+        check.error("FC-8", "run.mode", "Mode 'requirements' goes with target type 'requirement', and only with it.")
+    check.field(block, "isolated", "run", bool)
+    check.text(block, "context", "run", required=False)
+    _check_inputs(check, block, run_dir)
+    test_lead = check.field(block, "test_lead", "run", dict)
+    if test_lead is not None:
+        check.text(test_lead, "model", "run.test_lead")
+        _check_usage(check, test_lead, "run.test_lead")
+    entries = check.field(block, "sessions", "run", list)
+    seen: set[str] = set()
+    for index, entry in enumerate(entries or []):
+        _check_session_entry(check, entry, f"run.sessions[{index}]", seen)
+    return mode
+
+
+def _check_run_id_and_date(check: _Checker, block: dict) -> None:
+    run_id = check.text(block, "id", "run")
+    date = check.text(block, "date", "run")
+    if date is not None and not _is_iso_date(date):
+        check.error("FC-2", "run.date", "Must be a date written as YYYY-MM-DD.")
+        date = None
+    if run_id is None:
+        return
+    if not RUN_ID_FORMAT.fullmatch(run_id):
+        check.error("FC-2", "run.id", "Must be a date, a hyphen, then lowercase letters, digits and hyphens.")
+    elif date is not None and not run_id.startswith(date + "-"):
+        check.error("FC-2", "run.id", f"Must start with the run's date, '{date}'.")
+
+
+def _is_iso_date(text: str) -> bool:
+    if not DATE_FORMAT.fullmatch(text):
+        return False
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
+def _check_inputs(check: _Checker, block: dict, run_dir: Path) -> None:
+    inputs = check.field(block, "inputs", "run", dict)
+    for key in ("requirements_analysis", "requirement_source"):
+        name = check.text(inputs or {}, key, "run.inputs", required=False)
+        if name is not None and not (run_dir / name).is_file():
+            check.error("FC-0", f"run.inputs.{key}", f"File not found: {name}.")
+
+
+def _check_usage(check: _Checker, obj: dict, path: str) -> None:
+    check.field(obj, "total_tokens", path, int, required=False)
+    check.field(obj, "duration_ms", path, int, required=False)
+
+
+def _check_session_entry(check: _Checker, entry: object, path: str, seen: set[str]) -> None:
+    if not isinstance(entry, dict):
+        check.error("FC-0", path, "Expected an object.")
+        return
+    session_id = check.text(entry, "id", path)
+    if session_id is not None:
+        if not SESSION_ID_FORMAT.fullmatch(session_id):
+            check.error("FC-2", f"{path}.id", "Must be lowercase letters, digits and hyphens, ending in a hyphen and a number.")
+        if session_id in seen:
+            check.error("FC-2", f"{path}.id", f"Duplicate id '{session_id}'.")
+        seen.add(session_id)
+    if check.text(entry, "persona", path, required=False) in RESERVED_PERSONA_NAMES:
+        check.error("FC-2", f"{path}.persona", "'baseline' and 'test-lead' are reserved and can't be persona names.")
+    check.text(entry, "charter", path)
+    check.field(entry, "time_box_minutes", path, int)
+    check.text(entry, "model", path)
+    if check.choice(entry, "status", path, SESSION_STATUSES) == "failed":
+        check.text(entry, "failure", path)
+    check.field(entry, "persona_validated", path, bool, required=False)
+    _check_usage(check, entry, path)
+
+
+def _check_session_files(check: _Checker, block: dict, run_dir: Path) -> dict[str, dict]:
+    """Read and check the session file of every completed session. Returns the readable ones."""
+    sessions: dict[str, dict] = {}
+    entries = block.get("sessions")
+    for entry in entries if isinstance(entries, list) else []:
+        if not isinstance(entry, dict) or entry.get("status") != "completed":
+            continue
+        session_id = entry.get("id")
+        if not isinstance(session_id, str) or not SESSION_ID_FORMAT.fullmatch(session_id):
+            continue
+        name = f"sessions/{session_id}.json"
+        if not (run_dir / name).exists():
+            continue
+        data, issues = _read_json(run_dir / name)
+        issues = issues or validate_session(data, session_id)
+        check.issues += [Issue(i.rule, f"{name}:{i.path}", i.message, i.level) for i in issues]
+        if isinstance(data, dict):
+            sessions[session_id] = data
+    return sessions
+
+
+def _record_list(check: _Checker, run: dict, name: str) -> list[tuple[str, dict]]:
+    """Return a record list's entries with their JSON paths. A missing list is an empty one."""
+    items = check.field(run, name, "", list, required=False)
+    records = []
+    for index, item in enumerate(items or []):
+        if isinstance(item, dict):
+            records.append((f"{name}[{index}]", item))
+        else:
+            check.error("FC-0", f"{name}[{index}]", "Expected an object.")
+    return records
+
+
+def _check_record_ids(check: _Checker, records: dict[str, list[tuple[str, dict]]]) -> None:
+    seen: set[str] = set()
+    for name, items in records.items():
+        prefix = RECORD_PREFIXES[name]
+        for path, record in items:
+            record_id = check.text(record, "id", path)
+            if record_id is None:
+                continue
+            if not re.fullmatch(prefix + r"-[0-9]{2,}", record_id):
+                check.error("FC-2", f"{path}.id", f"Must be '{prefix}-' and two or more digits, such as '{prefix}-01'.")
+            if record_id in seen:
+                check.error("FC-2", f"{path}.id", f"Duplicate id '{record_id}'.")
+            seen.add(record_id)
+
+
+def _check_record(check: _Checker, name: str, record: dict, path: str, mode: str | None) -> None:
+    """Check the required fields of one triaged record."""
+    check.text(record, "title", path)
+    check.text_list(record, "found_by", path)
+    check.text(record, "part", path, required=False)
+    if name == "defects":
+        _check_defect_fields(check, record, path)
+    elif name == "observations":
+        check.text(record, "experienced", path)
+        check.text(record, "why_it_matters", path)
+        check.text(record, "where", path, required=mode != "requirements")
+        _check_evidence_items(check, record, path, required=False)
+    elif name == "requirements_findings":
+        _check_requirements_finding_fields(check, record, path)
+    elif name == "unconfirmed":
+        check.text_list(record, "tried", path)
+        check.text(record, "notes", path, required=False)
+    else:
+        check.text(record, "reason", path)
+        _check_evidence_items(check, record, path, key="basis", allow_empty=False)
+
+
+def _check_defect_fields(check: _Checker, defect: dict, path: str) -> None:
+    check.choice(defect, "severity", path, SEVERITIES)
+    for key in ("description", "where", "expected", "actual"):
+        check.text(defect, key, path)
+    check.text_list(defect, "steps", path)
+    _check_evidence_items(check, defect, path)
+    verification = check.field(defect, "verification", path, dict)
+    if verification is not None:
+        check.field(verification, "attempts", f"{path}.verification", int)
+        check.text(verification, "notes", f"{path}.verification", required=False)
+    repro = check.field(defect, "repro", path, dict, required=False)
+    for key in ("kind", "path", "run_log"):
+        if repro is not None:
+            check.text(repro, key, f"{path}.repro")
+    check.text(defect, "repro_not_possible", path, required=False)
+
+
+def _check_requirements_finding_fields(check: _Checker, finding: dict, path: str) -> None:
+    check.choice(finding, "issue_type", path, ISSUE_TYPES)
+    question = check.text(finding, "question", path, required=False)
+    scenarios = check.text_list(finding, "suggested_scenarios", path, required=False)
+    if not question and not scenarios:
+        check.error("FC-1", path, "Needs a 'question' or 'suggested_scenarios'.")
+    check.text_list(finding, "suggested_acceptance_criteria", path, required=False)
+    check.text_list(finding, "r2t_refs", path, required=False)
+    _check_quote_or_gap(check, finding, path)
+
+
+def _check_mode_matches_records(check: _Checker, mode: str | None, records: dict[str, list]) -> None:
+    if mode == "requirements" and records["defects"]:
+        check.error("FC-8", "defects", "Defects belong to exploratory runs, not requirements runs.")
+    if mode == "exploratory" and records["requirements_findings"]:
+        check.error("FC-8", "requirements_findings", "Requirements findings belong to requirements runs.")
+
+
+def render_report(run: dict, sessions: dict[str, dict]) -> str:
+    """Render report.md from a valid run file and its session files, keyed by session id."""
+    block = run["run"]
+    lines = [f"# Test report: `{block['target']['ref']}`", ""]
+    if not block["isolated"]:
+        lines += [
+            "> **Sessions were not isolated.** They could not run in separate contexts, so personas may have"
+            " influenced each other and verification was not independent.",
+            "",
+        ]
+    lines += _summary_section(run)
+    lines += _sessions_section(block, sessions)
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _summary_section(run: dict) -> list[str]:
+    block = run["run"]
+    statuses = [entry["status"] for entry in block["sessions"]]
+    lines = [
+        "## Summary",
+        "",
+        f"- Target: `{block['target']['ref']}` ({block['target']['type']})",
+        f"- Mode: {block['mode']}",
+        f"- Date: {block['date']}",
+        f"- Sessions: {statuses.count('completed')} run, {statuses.count('failed')} failed",
+    ]
+    lines += [f"- {label}: {len(run.get(name) or [])}" for name, label in RECORD_LABELS.items()]
+    return lines + [""]
+
+
+def _sessions_section(block: dict, sessions: dict[str, dict]) -> list[str]:
+    lines = ["## Sessions", ""]
+    for entry in block["sessions"]:
+        data = sessions.get(entry["id"], {})
+        lines += [f"### {entry['id']}", ""]
+        lines.append(f"- Persona: {entry.get('persona') or 'none (baseline)'}")
+        lines.append(f"- Charter: {entry['charter']}")
+        lines.append(f"- Time box: {entry['time_box_minutes']} minutes")
+        lines.append(f"- Model: {entry['model']}")
+        if entry["status"] == "failed":
+            lines.append(f"- Status: failed. {entry['failure']}")
+        else:
+            lines.append(f"- Status: completed, stopped because: {data.get('session', {}).get('stopped_because', 'unknown')}")
+        if "total_tokens" in entry:
+            lines.append(f"- Tokens: {entry['total_tokens']:,}")
+        if "duration_ms" in entry:
+            lines.append(f"- Duration: {_duration(entry['duration_ms'])}")
+        if data.get("coverage"):
+            lines.append(f"- Covered: {'; '.join(data['coverage'])}")
+        if data.get("notes"):
+            lines.append(f"- Notes: {data['notes']}")
+        lines.append("")
+    return lines
+
+
+def _duration(milliseconds: int) -> str:
+    minutes, seconds = divmod(round(milliseconds / 1000), 60)
+    return f"{minutes} min {seconds} s" if minutes else f"{seconds} s"
+
+
+def build(run_dir: Path) -> list[Issue]:
+    """Validate a run directory and write its report.md.
+
+    Returns every issue found. If any is an error, no report is written and an earlier
+    report.md is removed, so a report can never disagree with the findings beside it.
+    """
+    report = run_dir / "report.md"
+    run, issues = _read_json(run_dir / "findings.json")
+    sessions: dict[str, dict] = {}
+    if not issues:
+        issues, sessions = _validate(run, run_dir)
+    if any(issue.level == "error" for issue in issues):
+        report.unlink(missing_ok=True)
+        return issues
+    # Write to a temporary file and rename it, so a crash can't leave half a report behind.
+    temporary = run_dir / ".report.md.tmp"
+    temporary.write_text(render_report(run, sessions), encoding="utf-8")
+    os.replace(temporary, report)
+    return issues
+
+
 def _read_json(path: Path) -> tuple[object, list[Issue]]:
     """Read and parse a JSON file. Any failure is returned as an FC-0 issue, never raised."""
     try:
@@ -238,8 +565,15 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check-session", help="check one session findings file")
     check.add_argument("file", type=Path)
+    build_command = commands.add_parser("build", help="validate a run directory and write report.md")
+    build_command.add_argument("run_dir", type=Path)
     args = parser.parse_args(argv)
-    return _report(check_session_file(args.file))
+    if args.command == "check-session":
+        return _report(check_session_file(args.file))
+    exit_code = _report(build(args.run_dir))
+    if exit_code == 0:
+        print(f"Wrote {args.run_dir / 'report.md'}")
+    return exit_code
 
 
 if __name__ == "__main__":
