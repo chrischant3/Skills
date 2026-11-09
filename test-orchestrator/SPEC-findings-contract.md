@@ -164,7 +164,7 @@ Required fields, beyond `id` on every record:
 | Record | Required | Optional |
 |---|---|---|
 | `run` | `id`, `date`, `mode`, `target.type`, `target.ref`, `isolated`, `inputs`, `test_lead.model`, `sessions` | `context`, `test_lead.total_tokens`, `test_lead.duration_ms` |
-| `run.sessions[]` | `id`, `persona` (null for a baseline), `charter`, `time_box_minutes`, `model`, `status`, and `failure` when `status` is `failed` | `total_tokens`, `duration_ms` |
+| `run.sessions[]` | `id`, `persona` (null for a baseline), `charter`, `time_box_minutes`, `model`, `status`, and `failure` when `status` is `failed` | `total_tokens`, `duration_ms`, `persona_validated` |
 | defect | `title`, `severity`, `description`, `found_by`, `where`, `steps`, `expected`, `actual`, `evidence`, `verification.attempts`, and either `repro` (`kind`, `path`, `run_log`) or `repro_not_possible` | `verification.notes`, `part` |
 | observation | `title`, `found_by`, `experienced`, `why_it_matters`, and `where` in exploratory mode | `evidence`, `part` |
 | requirements finding | `title`, `issue_type`, `found_by`, `question` or `suggested_scenarios`, and either `quote` + `locator` or `gap: true` + `missing` | `r2t_refs`, `suggested_acceptance_criteria`, `part` |
@@ -185,6 +185,7 @@ Field meanings:
 
 - **`run.isolated`** is false when sessions couldn't run in separate contexts (for example on a host without subagents). The report says so at the top.
 - **`sessions[].status`** is `failed` when a session crashed or didn't return a usable findings file. `failure` says what happened. A failed session's file, if any, is not read, and its findings are not accounted for; the report lists the session as failed so the reader knows that part of the plan wasn't covered.
+- **`sessions[].persona_validated`** is false when the persona has no valid evals (see `persona-template`). It defaults to true. The report marks such a session as run by an unvalidated persona.
 - **`model`** is the model id as the host reports it. If the host only gives an alias, record the alias.
 - **`total_tokens` and `duration_ms`** are best effort. Authoritative cost and time for model comparison come from the eval harness, which measures each run from outside.
 - **`severity`**: `high` blocks a core task, loses or corrupts data, or exposes data or access. `medium` means a core task works only with a workaround, or a non-core task fails. `low` is cosmetic or a minor inconvenience with no data impact.
@@ -214,7 +215,7 @@ The script checks every rule below and reports all violations, each with its rul
 | FC-6 | error | Every confirmed defect has at least one evidence item with a `path`, `verification.attempts` ≥ 1, and either a `repro` or a `repro_not_possible` reason. Every `quote` evidence item has a `source`. |
 | FC-7 | error | In `requirements` mode, `requirement_source` and `requirements_analysis` are both given. Every requirements finding's `quote` appears within a single line of the requirement source that carries its `locator` (ignoring differences in whitespace). Every `r2t_refs` id exists in the analysis. |
 | FC-8 | error | `mode` is `requirements` exactly when `target.type` is `requirement`. Defects appear only in `exploratory` mode, and requirements findings only in `requirements` mode. |
-| FC-9 | warning | A defect uses `repro_not_possible`; a defect was reproduced on its first attempt with no `verification.notes`; a raw `defect` became an observation; a session failed; a session found nothing and stopped because it was `blocked`; or the run directory has no `.gitignore`. |
+| FC-9 | warning | A defect uses `repro_not_possible`; a defect was reproduced on its first attempt with no `verification.notes`; a raw `defect` became an observation; a session failed; a session ran an unvalidated persona; a session found nothing and stopped because it was `blocked`; or the run directory has no `.gitignore`. |
 
 A requirements finding with `gap: true` can't be checked against the source, because it describes something that isn't there. The test lead's `missing` text is what a reader judges.
 
@@ -237,7 +238,7 @@ Session text (titles, steps, quotes, notes, reasons) is data written by agents t
 4. Observations, grouped by persona; an observation found by several personas is listed under each.
 5. Unconfirmed findings, with what was tried.
 6. Rejected findings: title, `found_by` ids, reason and basis, so readers can check the test lead's judgement.
-7. Sessions: persona, charter, model, status, tokens, duration, why it stopped, and what it covered.
+7. Sessions: persona (marked if unvalidated), charter, model, status, tokens, duration, why it stopped, and what it covered.
 8. Build warnings, if any.
 
 ## How the Eval Harness Uses This

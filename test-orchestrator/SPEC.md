@@ -35,8 +35,9 @@ Personas follow the structure of agent-skills' persona files (for example [`agen
 ```markdown
 ---
 name: impatient-repeat-buyer
-description: Repeat customer who knows what they want and buys fast. Use for browser targets with a purchase or sign-up flow. Not for API-only targets or requirements with no customer journey.
-model: sonnet            # optional; set from model comparison results
+description: Repeat customer who knows what they want and buys fast. Use for sites with a purchase or sign-up flow. Not for content-only sites or back-office tools.
+targets: [browser]
+model: sonnet
 ---
 
 # Impatient Repeat Buyer
@@ -51,7 +52,7 @@ You are a returning customer who wants to buy something you have bought before, 
 [Quality criteria for this persona, e.g. speed, saved details, a clear confirmation.]
 
 ## Output Format
-Record findings in the format defined by the exploratory session skill.
+Follow the `exploratory-session` skill. It sets the safety limits and the format for recording findings.
 
 ## Rules
 1. [Persona-specific behaviour and limits, each with a reason.]
@@ -62,7 +63,7 @@ Record findings in the format defined by the exploratory session skill.
 - **Do not invoke from another persona.**
 ```
 
-- **Frontmatter** holds only fields the host understands: `name`, `description`, and optionally `model` and `tools`. The description says who the persona is, which target types it suits, and when not to use it, because it is all the orchestrator reads when selecting (PD-6).
+- **Frontmatter** holds `name`, `description`, `targets`, and optionally `model` and `tools`. `targets` lists the target types the persona suits (`browser`, `api`, `requirement`); it is our own field, and checking that hosts ignore it is part of building the template. The description says who the persona is, when to use it and when not to. Together these are all the orchestrator reads when selecting (PD-6). The full rules are in [SPEC-persona-template.md](SPEC-persona-template.md).
 - **Output Format** points to the shared findings format rather than restating it (PE-4), so every persona keeps a single output format.
 - **Rules** are this persona's own. The safety limits shared by every session sit at the top of the exploratory session skill (PE-1), not in each persona.
 - **Composition** closes every file, as in agent-skills.
@@ -126,7 +127,7 @@ Each agent loads only what its current step needs. This keeps attention on the t
 |---|---|---|
 | Skill name and description | Host | Always, to decide whether the skill applies |
 | Orchestrator command and `SKILL.md` | Test lead | On invocation: the flow, the critical rules and a table of when to load each reference |
-| Persona frontmatter (`name`, `description`) | Test lead | During persona selection |
+| Persona summaries (`name`, `description`, `targets`) | Test lead | During persona selection |
 | Full persona file | One session agent | When that session starts, passed in by the orchestrator |
 | Exploratory session skill | Every session agent | When the session starts: shared safety limits, charter and time-box handling, findings format |
 | Adapter session guide | Session agents and test lead | When the target is that type |
@@ -139,7 +140,7 @@ Each agent loads only what its current step needs. This keeps attention on the t
 - **PD-3 One level deep.** References are linked from `SKILL.md` or the agent definition, never from another reference, because agents often fail to follow chains.
 - **PD-4 Self-contained references.** Each reference makes sense when opened on its own.
 - **PD-5 Session isolation.** A session agent receives its persona, its charter, the exploratory session skill and the adapter guide, and nothing about other personas, other sessions or the test lead's verification. Each runs in its own context. Otherwise personas converge and verification is no longer independent.
-- **PD-6 Selection from descriptions.** The test lead chooses personas from their `name` and `description` alone, so the persona library can grow without bloating the test lead's context. The persona linter checks each description names its target types and when not to use it.
+- **PD-6 Selection from descriptions.** The test lead chooses personas from their `name`, `description` and `targets` alone, so the persona library can grow without bloating the test lead's context. The persona linter checks these fields, and that each persona's evals test when it should and shouldn't be selected.
 - **PD-7 Findings pass through unparaphrased.** Session agents return findings in the findings format, and the test lead works from those records rather than a summary of them. agent-skills warns that paraphrasing hops lose information and add token cost.
 - **PD-8 Long references have a contents list.** A reference over 300 lines starts with a table of contents, so an agent can jump to the part it needs (from Anthropic's [skill-creator](https://github.com/anthropics/skills/tree/2c5958ecac7cee2b583967a2c4981d0f4a75c579/skills/skill-creator)).
 

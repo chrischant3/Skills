@@ -21,6 +21,7 @@ Each run produces one report with three parts. **Confirmed defects** have been r
 commands/           the orchestrator command (the test lead)
 skills/             the orchestrator and exploratory session skills
 agents/             one persona agent file per persona
+agents/evals/       one evals file per persona
 docs/personas.md    index of the personas
 adapters/browser/   browser setup and repro templates
 adapters/api/       API setup and repro templates
@@ -34,7 +35,7 @@ Personas, commands and skills follow the layout and conventions of [agent-skills
 
 The personas that ship with the repo are a starting point. You'll get far better results with personas built around your own product and users.
 
-Copy an existing file in `agents/` and follow the same template. Describe who the persona is and what they're trying to do, what they care about and what frustrates them, how they behave (patient or impatient, careful or careless, expert or novice), which targets they suit (browser, API or both), and any specific instructions, including things they should never do.
+Copy the two files in `skills/orchestrator/assets/persona-template/` (a persona and its evals) into `agents/`, or into a folder of your own, and rename both to your persona's name. Then describe who the persona is and what they're trying to do, what they care about and what frustrates them, how they behave (patient or impatient, careful or careless, expert or novice), which targets they suit (browser, API or both), and any specific instructions, including things they should never do.
 
 Write personas as intent and heuristics, not scripts. "Abandons anything that takes more than two attempts" travels well across products; "click the third button" doesn't.
 
@@ -43,7 +44,8 @@ Example: `agents/impatient-repeat-buyer.md`
 ```markdown
 ---
 name: impatient-repeat-buyer
-description: Repeat customer who knows what they want and buys fast. Use for browser targets with a purchase or sign-up flow. Not for API-only targets.
+description: Repeat customer who knows what they want and buys fast. Use for sites with a purchase or sign-up flow. Not for content-only sites or back-office tools.
+targets: [browser]
 ---
 
 # Impatient Repeat Buyer
@@ -62,7 +64,7 @@ Keep the site open in two tabs and switch between them mid-checkout.
 Speed, saved details, and a clear order confirmation.
 
 ## Output Format
-Record findings in the format defined by the exploratory session skill.
+Follow the `exploratory-session` skill. It sets the safety limits and the format for recording findings.
 
 ## Rules
 1. Give up after two failed attempts at the same step, and record where you gave up, because that is where real customers leave.
@@ -73,9 +75,11 @@ Record findings in the format defined by the exploratory session skill.
 - **Do not invoke from another persona.**
 ```
 
-The `description` matters most: it's all the orchestrator reads when choosing personas, so say who the persona is, which targets suit it, and when not to use it. You don't need to repeat the safety rules (test data only, no real payment details); every session gets those from the exploratory session skill. Add the persona to the table in `docs/personas.md`.
+The `description` and `targets` are all the orchestrator reads when choosing personas. `targets` lists the kinds of target the persona suits: `browser`, `api`, `requirement`, or several. In the description, say who the persona is, when to use it, and when not to. You don't need to repeat the safety rules (test data only, no real payment details); every session gets those from the exploratory session skill. Add the persona to the table in `docs/personas.md`.
 
-**Every persona needs evals.** When you add a persona, add evals alongside it. Include a few targets or contexts where it should be picked and a few where it shouldn't, plus a seeded issue that this persona in particular should find. A persona without evals won't be accepted into the repo.
+**Every persona needs evals.** When you add a persona, add evals alongside it. Include a few targets or contexts where it should be picked and a few where it shouldn't, plus a seeded issue that this persona in particular should find. A persona without evals won't be accepted into the repo. You can still try one out before its evals are written; the report marks its sessions as run by an unvalidated persona.
+
+**Checking a persona.** Run `python3 skills/orchestrator/scripts/personas.py lint <folder>` on the folder holding your persona. It lists everything that needs fixing, with the file and line. It needs Python 3.10 or later and PyYAML (`pip install pyyaml`).
 
 **Validating personas locally.** You don't have to contribute your personas back. Clone or download the repo, keep your personas in a folder of your own, and tell the orchestrator where it is. It reads personas from that folder as well as from `agents/`. Run the validation command against them. It runs each persona's evals and tells you whether the persona is selected when it should be, skipped when it shouldn't be, and finds the issue it's meant to find. That way you know your personas and their evals work before you rely on them.
 
