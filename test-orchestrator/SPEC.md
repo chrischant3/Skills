@@ -110,6 +110,10 @@ Findings that cannot be expressed as reproducible code, such as usability, clari
 
 Candidate defects the test lead could not reproduce. These are listed separately with notes on what was tried, so a human can decide whether to investigate further.
 
+### Rejected findings
+
+Findings the test lead showed are not defects, for example because the behaviour is correct or the session misread the page. Each is listed with the reason and the evidence for it, so a human can check the test lead's judgement.
+
 ## Prompt design
 
 Every file a model reads — SKILL.md, agent definitions, references, adapter guides and persona files — follows these rules. Module specs say how each of their files meets them. Rule ids are stable, so reviews and evals can cite them.

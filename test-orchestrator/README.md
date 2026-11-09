@@ -4,7 +4,7 @@ Run persona-driven exploratory testing against a web app or API. A test lead age
 
 ## What you get
 
-Each run produces one report with three parts. **Confirmed defects** have been reproduced by the test lead. Each one includes steps to reproduce, expected versus actual behaviour, and code that reproduces it, so it can become a regression test. **Observations** are usability, clarity and trust issues that can't be expressed as code but still matter to a persona. **Unconfirmed findings** are issues a session reported that the test lead couldn't reproduce, with notes on what was tried.
+Each run produces one report with three parts. **Confirmed defects** have been reproduced by the test lead. Each one includes steps to reproduce, expected versus actual behaviour, and code that reproduces it, so it can become a regression test. **Observations** are usability, clarity and trust issues that can't be expressed as code but still matter to a persona. **Unconfirmed findings** are issues a session reported that the test lead couldn't reproduce, with notes on what was tried. The report also lists **rejected findings**, the ones the test lead showed were not defects, with the reason and evidence, so you can check its judgement.
 
 ## How it works
 
@@ -24,8 +24,9 @@ agents/             one persona agent file per persona
 docs/personas.md    index of the personas
 adapters/browser/   browser setup and repro templates
 adapters/api/       API setup and repro templates
-reports/            generated reports
 ```
+
+Reports aren't part of the repo. Each run writes to `test-reports/<run-id>/` in your working directory, and the orchestrator adds a `.gitignore` to each run folder so screenshots and response bodies, which can contain personal data, aren't committed by accident. To keep a report on purpose, check it for personal data and credentials first, then delete that `.gitignore` or add the files with `git add -f`.
 
 Personas, commands and skills follow the layout and conventions of [agent-skills](https://github.com/addyosmani/agent-skills/blob/6ca0cd7db39b41b1c37e26d335c507ee92382c6d/docs/agents.md): the command decides when sessions run, each persona is who runs one, and the skills say how. Personas never call other personas.
 
@@ -94,7 +95,7 @@ The test lead verifies each finding by pointing to the exact wording it rests on
 
 Limitations: findings are only as good as the requirement and the context you give. Sessions can't know about decisions that were made outside the document, so expect some findings to be answered with "we already agreed that".
 
-**Carrying findings forward.** A requirements run saves its findings so a later browser or API run can use them. When the software is built, point the orchestrator at the earlier report as well as the target. The suggested scenarios and open questions become charters for the new sessions, so you can check whether the gaps found on paper made it into the product.
+**Carrying findings forward.** A requirements run saves its findings so a later browser or API run can use them. When the software is built, point the orchestrator at the earlier run's `findings.json` as well as the target. Any gap a run doesn't test keeps carrying forward to the next run until one does. The suggested scenarios and open questions become charters for the new sessions, so you can check whether the gaps found on paper made it into the product.
 
 ## Test strategy mode
 

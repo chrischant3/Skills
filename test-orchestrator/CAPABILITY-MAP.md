@@ -8,10 +8,10 @@ Targets: **browser** and **API**. Modes: **exploratory sessions** and **requirem
 
 | Module id | Kind | Responsibility | Depends on | Spec |
 |---|---|---|---|---|
-| `findings-contract` | reference + script | Shared schema for raw session findings and triaged results (confirmed defect, observation, unconfirmed finding, requirements finding); script validates findings and renders the consolidated report | — | not yet written |
+| `findings-contract` | reference + script | Shared schema for raw session findings and triaged results (confirmed defect, observation, requirements finding, unconfirmed, rejected) and failed sessions; script validates findings and renders the consolidated report | — | [SPEC-findings-contract.md](SPEC-findings-contract.md) |
 | `persona-template` | reference + script | Persona agent file template, following agent-skills' persona structure (frontmatter, role, Approach, What you care about, Output Format, Rules, Composition), and a linter that rejects personas that break the template or have no evals | — | not yet written |
-| `browser-adapter` | adapter | Drive a browser (Playwright by default) for sessions and the test lead; Playwright test template for reproduction code | — | not yet written |
-| `api-adapter` | adapter | Call endpoints from a spec or docs for sessions and the test lead; runnable HTTP request / API test template for reproduction code | — | not yet written |
+| `browser-adapter` | adapter | Drive a browser (Playwright by default) for sessions and the test lead; Playwright test template for reproduction code; with `api-adapter`, defines the repro protocol | `findings-contract` | not yet written |
+| `api-adapter` | adapter | Call endpoints from a spec or docs for sessions and the test lead; runnable HTTP request / API test template for reproduction code; with `browser-adapter`, defines the repro protocol | `findings-contract` | not yet written |
 | `starter-personas` | agents + evals | The persona agents shipped with the repo (technical tester and customer types) and the `docs/personas.md` index, each persona with selection, non-selection and behavioural evals | `persona-template`, `exploratory-session` | not yet written |
 | `exploratory-session` | skill | The *how* every persona invokes: shared safety limits, working within a charter and time box, using the adapter (or reading a requirement), recording raw findings per `findings-contract` | `findings-contract`, adapters | not yet written |
 | `requirements-mode` | skill | Run `requirements-to-tests` for the baseline analysis, then run persona sessions against the requirement; verify each finding against the exact wording or gap; output questions, suggested scenarios and acceptance criteria, and observations | `requirements-to-tests` (existing skill), `exploratory-session`, `findings-contract` | not yet written |
@@ -37,6 +37,8 @@ Every module with prompt files follows [Prompt design](SPEC.md#prompt-design) in
 | Report format and where it is delivered | `findings-contract` |
 | Does verification fit in the merge step? agent-skills' fan-out checklist requires the merge to fit in the main agent's context, but reproducing every candidate defect (especially in a browser) may not. Option: a second fan-out, one fresh verifier agent per candidate defect, separate from the persona that found it so the check stays independent. That would add a `defect-verifier` agent module before `orchestrator`. | `orchestrator` |
 | What happens on hosts without subagents (for example Claude.ai)? Sessions can't run in separate contexts there, so session isolation (PD-5) and independent verification are lost. skill-creator handles the same gap by running steps one at a time and saying what is less rigorous. Options: run sessions one after another and mark the report as not isolated, or refuse and say why. | `orchestrator` |
+| The repro protocol, handed over from `findings-contract` after three review cycles. What in the run log shows a repro failed on the defect, passed once fixed, or was inconclusive (crashed, couldn't log in, target down)? How does a repro get the target address and credentials without hard-coding them in a file people may commit? How is the log tied to its repro file and defect id, so target output can't fake the result? Does `findings.py` check the log? | `browser-adapter`, `api-adapter` (one shared protocol) |
+| Carrying requirements findings forward, handed over from `findings-contract`. Which records does a later run add (additive to the run file)? How does an untested gap keep its question and scenarios across several runs, when each run only reads the one before? How is "the product handles this correctly" recorded, when every record type describes a problem? How are earlier runs referenced without absolute paths? | `requirements-mode` |
 
 ## Deferred to v2
 
@@ -44,5 +46,6 @@ Every module with prompt files follows [Prompt design](SPEC.md#prompt-design) in
 |---|---|
 | `test-strategy-mode` | Build a persistent project context file using the Heuristic Test Strategy Model, from supplied docs and questions to the user |
 | `criteria-coverage` | Match persona quality criteria against the context file's prioritised criteria; flag criteria no persona covers (needs `test-strategy-mode`) |
+| `independent-verification` | Remove the reliance on the test lead's self-reported records (a trade-off accepted in [SPEC-findings-contract.md](SPEC-findings-contract.md)). Two candidate approaches: a second model provider re-checks each confirmed and rejected record, so one model's blind spots don't decide the result; or a deterministic harness, not an agent, runs every repro through its adapter and writes the result into the run file itself. |
 | `shell-adapter` | CLI targets |
 | `library-adapter` | Library targets |
