@@ -1471,3 +1471,208 @@ def test_run_reference_lists_every_rule():
 def test_references_list_every_allowed_value_the_script_accepts(reference, values):
     text = reference.read_text(encoding="utf-8")
     assert [value for value in sorted(values) if f"`{value}`" not in text] == []
+
+
+# --- Hostile and malformed input never makes the script raise ---------------
+
+import os  # noqa: E402
+import time  # noqa: E402
+
+
+def test_build_does_not_write_through_a_planted_temporary_file_symlink(run, tmp_path):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep me", encoding="utf-8")
+    try:
+        (run.path / ".report.md.tmp").symlink_to(victim)
+    except OSError:
+        pytest.skip("This system can't create symlinks.")
+    assert fc.main(["build", str(run.path)]) == 0
+    assert victim.read_text(encoding="utf-8") == "keep me"
+    assert run.report.read_text(encoding="utf-8").startswith("# Test report")
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda r: r["observations"][0]["found_by"].append(["x"]),
+        lambda r: r["run"]["sessions"][0].update(id=["x"]),
+        lambda r: r["observations"][0].update(evidence=[{"type": "quote", "text": "t", "source": "s", "path": 5}]),
+        lambda r: r["rejected"][0].update(basis=[{"type": "quote", "text": "t", "source": "s", "path": 5}]),
+        lambda r: r["defects"][0]["evidence"][0].update(path="evidence/test-lead/a\u0000b"),
+        lambda r: r["defects"][0]["repro"].update(path="repro/\u0000"),
+        lambda r: r["defects"][0]["evidence"][0].update(path="evidence/test-lead/" + "a" * 300),
+    ],
+)
+def test_malformed_run_values_are_reported_not_raised(run, mutate):
+    mutate(run.run)
+    assert _errors(run)
+
+
+def test_null_optional_numbers_are_treated_as_absent(run):
+    run.run["run"]["sessions"][0].update(total_tokens=None, duration_ms=None)
+    sessions = _section(_build_report(run), "Sessions")
+    assert "Tokens:" not in sessions.split("### technical-tester-1")[0]
+
+
+@pytest.mark.parametrize(
+    "content",
+    ['{"x": ' + "1" * 5000 + "}", "[" * 200000 + "]" * 200000],
+    ids=["huge-integer", "deep-nesting"],
+)
+@pytest.mark.parametrize("target", ["findings.json", f"sessions/{BUYER}.json"])
+def test_hostile_json_is_reported_not_raised(run, target, content, capsys):
+    (run.path / target).write_text(content, encoding="utf-8")
+    assert fc.main(["build", str(run.path)]) == 1
+    assert "error FC-0" in capsys.readouterr().out
+
+
+def test_hostile_session_file_is_reported_by_check_session(tmp_path, capsys):
+    path = _write_session(tmp_path, "[" * 200000 + "]" * 200000)
+    assert fc.main(["check-session", str(path)]) == 1
+    assert "error FC-0" in capsys.readouterr().out
+
+
+def test_hostile_requirements_analysis_is_reported_not_raised(run):
+    _make_requirements_run(run)
+    run.add_file("inputs/analysis.json", '{"x": ' + "1" * 5000 + "}")
+    assert _found(_issues(run), "FC-0", "run.inputs.requirements_analysis")
+
+
+def test_run_directory_that_is_a_file_is_reported(tmp_path, capsys):
+    file = tmp_path / "run"
+    file.write_text("x", encoding="utf-8")
+    assert fc.main(["build", str(file)]) == 1
+    assert "error FC-0" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("valid", [True, False])
+def test_report_path_that_is_a_folder_is_reported(run, valid, capsys):
+    if not valid:
+        del run.run["run"]["mode"]
+        run.write()
+    run.report.mkdir()
+    assert fc.main(["build", str(run.path)]) == 1
+    assert "error FC-0" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="This system has no named pipes.")
+def test_named_pipe_in_place_of_a_session_file_is_reported_not_read(run):
+    run.write()
+    target = run.path / "sessions" / f"{BUYER}.json"
+    target.unlink()
+    os.mkfifo(target)
+    assert _found(fc.validate_run(run.run, run.path), "FC-3", "run.sessions[0].id")
+
+
+def test_session_file_that_is_a_symlink_out_of_the_run_is_not_read(run, tmp_path):
+    run.write()
+    outside = tmp_path / "outside.json"
+    target = run.path / "sessions" / f"{BUYER}.json"
+    outside.write_text(target.read_text(encoding="utf-8"), encoding="utf-8")
+    target.unlink()
+    try:
+        target.symlink_to(outside)
+    except OSError:
+        pytest.skip("This system can't create symlinks.")
+    assert _found(fc.validate_run(run.run, run.path), "FC-3", "run.sessions[0].id")
+
+
+def test_long_unbroken_text_renders_quickly(run):
+    run.sessions[BUYER]["notes"] = "a" * 200000
+    started = time.monotonic()
+    _build_report(run)
+    assert time.monotonic() - started < 2
+
+
+def _fuzz_cases():
+    """Every field path in the valid run fixture, so each can be replaced with a wrong value."""
+    import conftest
+
+    paths = []
+
+    def walk(value, path):
+        if isinstance(value, dict):
+            for key, item in value.items():
+                paths.append(path + [key])
+                walk(item, path + [key])
+        elif isinstance(value, list):
+            for index, item in enumerate(value):
+                paths.append(path + [index])
+                walk(item, path + [index])
+
+    walk(conftest._valid_run(), [])
+    return paths
+
+
+@pytest.mark.parametrize("bad", [[], {}, None, 5, "\u0000", " "], ids=["list", "object", "null", "number", "nul", "blank"])
+def test_any_field_replaced_with_a_wrong_value_never_raises(run, bad):
+    import copy
+
+    for field_path in _fuzz_cases():
+        broken = copy.deepcopy(run.run)
+        target = broken
+        for key in field_path[:-1]:
+            target = target[key]
+        target[field_path[-1]] = bad
+        (run.path / "findings.json").write_text(json.dumps(broken), encoding="utf-8")
+        fc.build(run.path)  # Must return issues, never raise.
+
+
+@pytest.mark.parametrize("bad", [[], {}, None, 5, "\u0000", " "], ids=["list", "object", "null", "number", "nul", "blank"])
+def test_any_session_field_replaced_with_a_wrong_value_never_raises(run, bad):
+    import copy
+
+    original = copy.deepcopy(run.sessions[BUYER])
+    paths = []
+
+    def walk(value, path):
+        items = value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else []
+        for key, item in items:
+            paths.append(path + [key])
+            walk(item, path + [key])
+
+    walk(original, [])
+    for field_path in paths:
+        broken = copy.deepcopy(original)
+        target = broken
+        for key in field_path[:-1]:
+            target = target[key]
+        target[field_path[-1]] = bad
+        (run.path / "sessions" / f"{BUYER}.json").write_text(json.dumps(broken), encoding="utf-8")
+        fc.build(run.path)
+        fc.check_session_file(run.path / "sessions" / f"{BUYER}.json")
+
+
+# --- Places the code and the spec disagreed ---------------------------------
+
+
+def test_blank_reason_for_no_repro_is_reported(run):
+    del run.run["defects"][0]["repro"]
+    run.run["defects"][0]["repro_not_possible"] = " "
+    assert _errors(run)
+
+
+def test_summary_counts_a_defect_confirmed_manually(run):
+    del run.run["defects"][0]["repro"]
+    run.run["defects"][0]["repro_not_possible"] = "Timing-dependent race."
+    assert "Confirmed defects: 1 (1 confirmed manually)" in _build_report(run)
+
+
+def test_session_entry_with_no_persona_key_is_reported(run):
+    del run.run["run"]["sessions"][0]["persona"]
+    assert _found(_issues(run), "FC-1", "run.sessions[0].persona")
+
+
+@pytest.mark.parametrize("path, mutate", [
+    ("defects[0].steps[0]", lambda r: r["defects"][0].update(steps=[" "])),
+    ("unconfirmed[0].tried[0]", lambda r: r["unconfirmed"][0].update(tried=[""])),
+])
+def test_blank_item_in_a_required_list_is_reported(run, path, mutate):
+    mutate(run.run)
+    assert _found(_issues(run), "FC-1", path)
+
+
+def test_quote_with_a_path_does_not_count_as_file_evidence_for_a_defect(run):
+    run.run["defects"][0]["evidence"] = [
+        {"type": "quote", "text": "Old address", "source": "/orders/1", "path": "evidence/test-lead/D-01.png"}]
+    assert _found(_issues(run), "FC-6", "defects[0].evidence")

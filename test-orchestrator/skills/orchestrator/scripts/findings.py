@@ -19,6 +19,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
@@ -122,6 +123,8 @@ class _Checker:
         for index, item in enumerate(items):
             if not isinstance(item, str):
                 self.error("FC-0", f"{where}[{index}]", "Expected text.")
+            elif not item.strip():
+                self.error("FC-1", f"{where}[{index}]", "Blank entry.")
         return items
 
 
@@ -216,13 +219,15 @@ def _check_evidence_items(
         elif kind == "quote":
             check.text(item, "text", item_path)
             check.text(item, "source", item_path)
+            check.text(item, "path", item_path, required=False)
     return valid
 
 
 def _check_defect_evidence(check: _Checker, defect: dict, path: str) -> None:
     """A defect needs at least one file as evidence; a quote on its own doesn't prove it."""
     items = _check_evidence_items(check, defect, path)
-    if isinstance(defect.get("evidence"), list) and not any(isinstance(i.get("path"), str) for i in items):
+    has_file = any(str(i.get("type")) in FILE_EVIDENCE_TYPES and isinstance(i.get("path"), str) for i in items)
+    if isinstance(defect.get("evidence"), list) and not has_file:
         check.error("FC-6", f"{path}.evidence", "A defect needs at least one evidence item with a path to a file.")
 
 
@@ -326,8 +331,16 @@ def _check_inputs(check: _Checker, block: dict, run_dir: Path) -> None:
     inputs = check.field(block, "inputs", "run", dict)
     for key in ("requirements_analysis", "requirement_source"):
         name = check.text(inputs or {}, key, "run.inputs", required=False)
-        if name is not None and not (run_dir / name).is_file():
+        if name is not None and not _is_file(run_dir / name):
             check.error("FC-0", f"run.inputs.{key}", f"File not found: {name}.")
+
+
+def _is_file(path: Path) -> bool:
+    """Path.is_file, but False instead of raising for a NUL byte or a name too long for the OS."""
+    try:
+        return path.is_file()
+    except (OSError, ValueError):
+        return False
 
 
 def _check_usage(check: _Checker, obj: dict, path: str) -> None:
@@ -346,6 +359,8 @@ def _check_session_entry(check: _Checker, entry: object, path: str, seen: set[st
         if session_id in seen:
             check.error("FC-2", f"{path}.id", f"Duplicate id '{session_id}'.")
         seen.add(session_id)
+    if "persona" not in entry:
+        check.error("FC-1", f"{path}.persona", "Required field is missing. Use null for a baseline session.")
     persona = check.text(entry, "persona", path, required=False)
     if persona in RESERVED_PERSONA_NAMES:
         check.error("FC-2", f"{path}.persona", "'baseline' and 'test-lead' are reserved and can't be persona names.")
@@ -367,7 +382,7 @@ def _check_session_files(check: _Checker, block: dict, run_dir: Path) -> dict[st
     sessions: dict[str, dict] = {}
     entries = block.get("sessions")
     entries = [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else []
-    known_ids = {entry.get("id") for entry in entries}
+    known_ids = {entry["id"] for entry in entries if isinstance(entry.get("id"), str)}
     for index, entry in enumerate(entries):
         if entry.get("status") != "completed":
             continue  # A failed session's file, if it left one, is not read.
@@ -375,7 +390,7 @@ def _check_session_files(check: _Checker, block: dict, run_dir: Path) -> dict[st
         if not isinstance(session_id, str) or not SESSION_ID_FORMAT.fullmatch(session_id):
             continue
         name = f"sessions/{session_id}.json"
-        if not (run_dir / name).exists():
+        if not _is_file_inside(run_dir, name, "sessions"):
             check.error("FC-3", f"run.sessions[{index}].id", f"No session file at {name}. If the session crashed, record it as failed.")
             continue
         data, issues = _read_json(run_dir / name)
@@ -389,6 +404,19 @@ def _check_session_files(check: _Checker, block: dict, run_dir: Path) -> dict[st
         if file.stem not in known_ids:
             check.error("FC-3", f"sessions/{file.name}", "No session in run.sessions has this file's name as its id.")
     return sessions
+
+
+def _is_file_inside(run_dir: Path, name: str, folder: str) -> bool:
+    """True if name is a regular file inside folder of the run directory, after resolving links.
+
+    A named pipe, or a symlink out of the run directory, is not, so neither is ever read.
+    """
+    root = run_dir.resolve()
+    try:
+        resolved = (root / name).resolve()
+        return resolved.is_relative_to(root / folder) and resolved.is_file()
+    except (OSError, RuntimeError, ValueError):  # Loops, NUL bytes, names too long for the OS
+        return False
 
 
 def _record_list(check: _Checker, run: dict, name: str) -> list[tuple[str, dict]]:
@@ -456,9 +484,11 @@ def _check_defect_fields(check: _Checker, defect: dict, path: str) -> None:
     for key in ("kind", "path", "run_log"):
         if repro is not None:
             check.text(repro, key, f"{path}.repro")
-    check.text(defect, "repro_not_possible", path, required=False)
-    if (defect.get("repro") is None) == (defect.get("repro_not_possible") is None):
+    has_repro, has_reason = defect.get("repro") is not None, defect.get("repro_not_possible") is not None
+    if has_repro == has_reason:
         check.error("FC-6", path, "Needs either 'repro' or 'repro_not_possible', and not both.")
+    elif has_reason:
+        check.text(defect, "repro_not_possible", path)
 
 
 def _check_requirements_finding_fields(check: _Checker, finding: dict, path: str) -> None:
@@ -512,14 +542,15 @@ def _check_path(check: _Checker, run_dir: Path, value: str, where: str, folder: 
     root = run_dir.resolve()
     try:
         resolved = (root / value).resolve()
-    except (OSError, RuntimeError):  # A symlink loop raises RuntimeError before Python 3.13.
-        check.error("FC-5", where, f"Cannot resolve {value}.")
+        is_file = resolved.is_file()
+    except (OSError, RuntimeError, ValueError):  # Symlink loops, NUL bytes, names too long for the OS
+        check.error("FC-5", where, "Cannot resolve this path.")
         return
     if not resolved.is_relative_to(root):
         check.error("FC-5", where, f"{value} is outside the run directory.")
     elif not resolved.is_relative_to(root / folder):
         check.error("FC-5", where, f"{value} must be inside {folder}/.")
-    elif not resolved.is_file():
+    elif not is_file:
         check.error("FC-5", where, f"File not found: {value}.")
 
 
@@ -540,6 +571,9 @@ def _check_requirements_mode(check: _Checker, block: dict, findings: list[tuple[
     except json.JSONDecodeError as error:
         check.error("FC-0", "run.inputs.requirements_analysis", f"Not valid JSON: {error.msg} at line {error.lineno}.")
         return
+    except (ValueError, RecursionError):  # A number too long to read, or nesting too deep
+        check.error("FC-0", "run.inputs.requirements_analysis", "Not usable JSON: too deeply nested, or a number too long.")
+        return
     known = _analysis_ids(data)
     for path, finding in findings:
         refs = finding.get("r2t_refs")
@@ -554,7 +588,7 @@ def _read_input(check: _Checker, inputs: dict, key: str, run_dir: Path) -> str |
     if not isinstance(name, str) or not name.strip():
         check.error("FC-7", f"run.inputs.{key}", "Required in requirements mode.")
         return None
-    if not (run_dir / name).is_file():
+    if not _is_file(run_dir / name):
         return None  # Already reported as FC-0 by _check_inputs.
     try:
         return (run_dir / name).read_text(encoding="utf-8")
@@ -607,6 +641,8 @@ def _check_accounting(check: _Checker, sessions: dict[str, dict], records: dict[
             found_by = record.get("found_by")
             for index, ref in enumerate(found_by if isinstance(found_by, list) else []):
                 where = f"{path}.found_by[{index}]"
+                if not isinstance(ref, str):
+                    continue  # Reported as FC-0 by text_list.
                 if ref == "test-lead":
                     if name != "defects":
                         check.error("FC-4", where, "Only a defect can be found by the test lead.")
@@ -660,7 +696,7 @@ def _check_warnings(
     for path, observation in records["observations"]:
         found_by = observation.get("found_by")
         for index, ref in enumerate(found_by if isinstance(found_by, list) else []):
-            if kinds.get(ref) == "defect":
+            if isinstance(ref, str) and kinds.get(ref) == "defect":
                 check.warning(f"{path}.found_by[{index}]", f"'{ref}' was reported as a defect but recorded as an observation.")
     entries = block.get("sessions") if isinstance(block, dict) else None
     for index, entry in enumerate(entries if isinstance(entries, list) else []):
@@ -732,7 +768,7 @@ def _summary_section(run: dict) -> list[str]:
     ]
     for name, label in RECORD_LABELS.items():
         line = f"- {label}: {len(run.get(name) or [])}"
-        manual = sum(1 for defect in run.get("defects") or [] if defect.get("repro_not_possible")) if name == "defects" else 0
+        manual = sum(1 for defect in run.get("defects") or [] if defect.get("repro_not_possible") is not None) if name == "defects" else 0
         lines.append(f"{line} ({manual} confirmed manually)" if manual else line)
     return lines + [""]
 
@@ -848,7 +884,7 @@ def _evidence_lines(items: list[dict], label: str) -> list[str]:
     """Link evidence files, and show quotes as code blocks with their source."""
     if not items:
         return []
-    links = [_link(item["path"]) for item in items if item.get("path")]
+    links = [_link(item["path"]) for item in items if isinstance(item.get("path"), str)]
     lines = [f"- {label}: {', '.join(links)}"] if links else [f"- {label}:"]
     for item in items:
         if item.get("type") == "quote":
@@ -888,9 +924,9 @@ def _sessions_section(block: dict, sessions: dict[str, dict]) -> list[str]:
         else:
             stopped = data.get("session", {}).get("stopped_because", "unknown")
             lines.append(f"- Status: completed, stopped because: {_text(stopped)}")
-        if "total_tokens" in entry:
+        if entry.get("total_tokens") is not None:
             lines.append(f"- Tokens: {entry['total_tokens']:,}")
-        if "duration_ms" in entry:
+        if entry.get("duration_ms") is not None:
             lines.append(f"- Duration: {_duration(entry['duration_ms'])}")
         if data.get("coverage"):
             lines.append(f"- Covered: {'; '.join(_text(area) for area in data['coverage'])}")
@@ -905,8 +941,6 @@ def _duration(milliseconds: int) -> str:
     return f"{minutes} min {seconds} s" if minutes else f"{seconds} s"
 
 
-# Whitespace-separated tokens a renderer could turn into a link on their own: URLs, www. and emails.
-_LINK_LIKE = re.compile(r"\S*(?:://|www\.|@)\S*", re.IGNORECASE)
 # Characters that start links, images, HTML, code or table cells. Others, such as * and _, can
 # only change emphasis, so they are left alone to keep the raw report readable.
 _MARKUP_CHARACTERS = re.compile(r"([\\`\[\]<>|])")
@@ -916,14 +950,14 @@ _BLOCK_START = re.compile(r"^(?:([#>+=*-])|(\d+)([.)]))")
 
 def _text(value: str) -> str:
     """Show untrusted text as plain text on one line: escape markup and put link-like tokens in code."""
-    value = " ".join(value.split())
-    parts, last = [], 0
-    for match in _LINK_LIKE.finditer(value):
-        parts += [_MARKUP_CHARACTERS.sub(r"\\\1", value[last:match.start()]), _code(match.group())]
-        last = match.end()
-    parts.append(_MARKUP_CHARACTERS.sub(r"\\\1", value[last:]))
+    tokens = [_code(token) if _is_link_like(token) else _MARKUP_CHARACTERS.sub(r"\\\1", token) for token in value.split()]
     # The text may land at the start of a line, as a description or a list item's content does.
-    return _BLOCK_START.sub(lambda m: f"\\{m[1]}" if m[1] else f"{m[2]}\\{m[3]}", "".join(parts))
+    return _BLOCK_START.sub(lambda m: f"\\{m[1]}" if m[1] else f"{m[2]}\\{m[3]}", " ".join(tokens))
+
+
+def _is_link_like(token: str) -> bool:
+    """True for a token a renderer could turn into a link on its own: a URL, www. or an email."""
+    return "://" in token or "www." in token.lower() or "@" in token
 
 
 def _code(value: str) -> str:
@@ -953,19 +987,33 @@ def build(run_dir: Path) -> list[Issue]:
     Returns every issue found. If any is an error, no report is written and an earlier
     report.md is removed, so a report can never disagree with the findings beside it.
     """
+    if not run_dir.is_dir():
+        return [Issue("FC-0", "(run directory)", f"Not a folder: {run_dir}.")]
     report = run_dir / "report.md"
     run, issues = _read_json(run_dir / "findings.json")
     sessions: dict[str, dict] = {}
     if not issues:
         issues, sessions = _validate(run, run_dir)
-    if any(issue.level == "error" for issue in issues):
-        report.unlink(missing_ok=True)
-        return issues
-    # Write to a temporary file and rename it, so a crash can't leave half a report behind.
-    temporary = run_dir / ".report.md.tmp"
-    warnings = [issue for issue in issues if issue.level == "warning"]
-    temporary.write_text(render_report(run, sessions, warnings), encoding="utf-8")
-    os.replace(temporary, report)
+    try:
+        if report.exists() and not (report.is_file() or report.is_symlink()):
+            return issues + [Issue("FC-0", "report.md", "Is not a file, so it can't be removed or replaced.")]
+        if any(issue.level == "error" for issue in issues):
+            report.unlink(missing_ok=True)
+            return issues
+        text = render_report(run, sessions, [issue for issue in issues if issue.level == "warning"])
+        # mkstemp makes a new file and never follows an existing name, so a link planted in the
+        # run directory can't redirect the write. Renaming it into place means a crash can't
+        # leave half a report behind.
+        handle, temporary = tempfile.mkstemp(dir=run_dir, prefix=".report.", suffix=".tmp")
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as file:
+                file.write(text)
+            os.replace(temporary, report)
+        except BaseException:
+            Path(temporary).unlink(missing_ok=True)
+            raise
+    except OSError as error:
+        issues.append(Issue("FC-0", "report.md", f"Cannot write the report: {error.strerror}."))
     return issues
 
 
@@ -979,6 +1027,8 @@ def _read_json(path: Path) -> tuple[object, list[Issue]]:
         return None, [Issue("FC-0", "(file)", f"{path} is not UTF-8 text.")]
     except json.JSONDecodeError as error:
         return None, [Issue("FC-0", "(file)", f"{path} is not valid JSON: {error.msg} at line {error.lineno}.")]
+    except (ValueError, RecursionError):  # A number too long to read, or nesting too deep
+        return None, [Issue("FC-0", "(file)", f"{path} is not usable JSON: too deeply nested, or a number too long.")]
 
 
 def _report(issues: list[Issue]) -> int:
