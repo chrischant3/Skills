@@ -743,3 +743,120 @@ def test_readme_example_persona_passes_the_persona_file_rules():
     start = readme.index("```markdown\n", heading) + len("```markdown\n")
     end = readme.index("\n```\n", start)
     assert pt.lint_persona_text(readme[start:end] + "\n", Path("agents/impatient-repeat-buyer.md")) == []
+
+
+# --- Hostile and malformed input never makes the linter raise or hang ---------
+
+
+def test_frontmatter_alias_is_rejected_at_its_line():
+    text = _with_frontmatter_line("model: sonnet", "model: &m sonnet\ntools: *m")
+    issues = _lint(text)
+    assert _found(issues, "PT-1", f"{PATH}:5")
+
+
+def test_frontmatter_alias_bomb_is_rejected_quickly():
+    bomb = "a: &a [x, x, x, x, x, x, x, x, x]\n" + "".join(
+        f"{chr(98 + i)}: &{chr(98 + i)} [*{chr(97 + i)}, *{chr(97 + i)}, *{chr(97 + i)}, *{chr(97 + i)}]\n" for i in range(20))
+    text = _with_frontmatter_line("model: sonnet", "model: sonnet\n" + bomb.rstrip("\n"))
+    assert _found(_lint(text), "PT-1")
+
+
+def test_frontmatter_merge_key_does_not_make_the_linter_raise():
+    text = _with_frontmatter_line("model: sonnet", "<<: {model: 5}")
+    assert _found(_lint(text), "PT-4", str(PATH))
+
+
+def test_deeply_nested_frontmatter_is_pt1():
+    text = _with_frontmatter_line("model: sonnet", "tools: " + "[" * 5000 + "]" * 5000)
+    assert _found(_lint(text), "PT-1")
+
+
+def test_persona_file_starting_with_a_byte_order_mark_is_read(tmp_path):
+    path = _write_persona_folder(tmp_path)
+    path.write_text("﻿" + PERSONA, encoding="utf-8")
+    assert pt.lint_folders([tmp_path]) == []
+
+
+def test_evals_file_starting_with_a_byte_order_mark_is_read(tmp_path):
+    _write_persona_folder(tmp_path, evals="﻿" + json.dumps(_valid_evals()))
+    assert pt.lint_folders([tmp_path]) == []
+
+
+@pytest.mark.parametrize("content", ["[" * 100000 + "]" * 100000, '{"persona": ' + "1" * 5000 + "}"])
+def test_evals_file_too_deep_or_with_a_huge_number_is_pt6(tmp_path, content):
+    _write_persona_folder(tmp_path, evals=content)
+    assert _found(pt.lint_folders([tmp_path]), "PT-6")
+
+
+def test_selection_target_type_that_is_a_list_is_pt7():
+    evals = _valid_evals()
+    evals["selection"][0]["target"]["type"] = ["browser"]
+    assert _found(_lint_evals(evals), "PT-7", _at("selection[0].target.type"))
+
+
+def test_list_prints_a_date_in_tools_as_text(tmp_path, capsys):
+    _write_persona_folder(tmp_path, _with_frontmatter_line("model: sonnet", "model: sonnet\ntools: 2026-11-09"))
+    code, out = _list(capsys, tmp_path)
+    assert code == 0 and json.loads(out)["personas"][0]["tools"] == "2026-11-09"
+
+
+def test_folder_named_like_a_persona_file_is_ignored(tmp_path):
+    _write_persona_folder(tmp_path)
+    (tmp_path / "drafts.md").mkdir()
+    assert pt.lint_folders([tmp_path]) == []
+
+
+def test_named_pipe_named_like_a_persona_file_is_skipped_without_hanging(tmp_path):
+    import os
+    import threading
+    _write_persona_folder(tmp_path)
+    os.mkfifo(tmp_path / "pipe.md")
+    os.mkfifo(tmp_path / "evals" / "pipe.json")
+    result = []
+    worker = threading.Thread(target=lambda: result.append(pt.lint_folders([tmp_path])), daemon=True)
+    worker.start()
+    worker.join(5)
+    assert not worker.is_alive(), "lint hung reading a named pipe"
+    assert not any(issue.level == "error" for issue in result[0])
+
+
+def test_evals_file_for_a_markdown_file_that_is_not_a_persona_is_a_warning(tmp_path):
+    _write_persona_folder(tmp_path)
+    (tmp_path / "notes.md").write_text("# Notes\n", encoding="utf-8")
+    (tmp_path / "evals" / "notes.json").write_text("{}", encoding="utf-8")
+    assert _found(pt.lint_folders([tmp_path]), "PT-13", str(tmp_path / "evals" / "notes.json"))
+
+
+YAML_VALUES = ["[]", "{}", "null", "5", "[[a]]", "[{a: b}]", "{a: b}", "2026-11-09", "!!binary aGk=", ".inf", "''"]
+
+
+@pytest.mark.parametrize("value", YAML_VALUES)
+@pytest.mark.parametrize("key", ["name", "description", "targets", "model", "tools"])
+def test_any_frontmatter_field_with_any_yaml_value_never_raises(tmp_path, capsys, key, value):
+    if key == "name":
+        text = _with_frontmatter_line("name: impatient-repeat-buyer", f"name: {value}")
+    else:
+        text = _persona_text("impatient-repeat-buyer", **{key: value})
+    _write_persona_folder(tmp_path, text)
+    pt.lint_folders([tmp_path])
+    code, out = _list(capsys, tmp_path)
+    assert code == 0 and isinstance(json.loads(out), dict)
+
+
+EVALS_FIELDS = [
+    ("persona",), ("selection",), ("behaviour",), ("selection", 0), ("selection", 0, "id"), ("selection", 0, "target"),
+    ("selection", 0, "target", "type"), ("selection", 0, "target", "ref"), ("selection", 0, "context"),
+    ("selection", 0, "should_select"), ("behaviour", 0, "charter"), ("behaviour", 0, "expectations"),
+    ("behaviour", 0, "expectations", 0),
+]
+
+
+@pytest.mark.parametrize("value", [[], {}, None, 5, "", [[]], {"a": []}], ids=repr)
+@pytest.mark.parametrize("field", EVALS_FIELDS, ids=lambda f: ".".join(map(str, f)))
+def test_any_evals_field_with_a_wrong_value_never_raises(field, value):
+    evals = _valid_evals()
+    parent = evals
+    for step in field[:-1]:
+        parent = parent[step]
+    parent[field[-1]] = value
+    _lint_evals(evals)

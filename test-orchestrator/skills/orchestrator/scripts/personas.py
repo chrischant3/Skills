@@ -31,6 +31,8 @@ RESERVED_NAMES = {"baseline", "test-lead"}
 NAME_FORMAT = re.compile(r"[a-z][a-z0-9]*(-[a-z][a-z0-9]*)*")
 MAX_NAME_LENGTH = 40
 MAX_DESCRIPTION_LENGTH = 500
+# Real frontmatter is two or three levels deep; host fields such as tools may nest a little more.
+MAX_FRONTMATTER_DEPTH = 10
 SECTIONS = ("Approach", "What you care about", "Output Format", "Rules", "Composition")
 MAX_BODY_LINES = 150
 HEADING = re.compile(r"(#{1,6}) (.*)")
@@ -131,7 +133,7 @@ def lint_evals(data: object, persona: Persona, path: Path) -> list[Issue]:
         issues += _check_expectations(case, f"behaviour[{index}]", at)
     issues += _check_case_counts(selection, behaviour, at, "selection" in data and "behaviour" in data)
     if persona.targets is not None:
-        used = {_target_type(case) for _, case in selection}
+        used = {kind for kind in (_target_type(case) for _, case in selection) if isinstance(kind, str)}
         for target in persona.targets:
             if target in TARGET_TYPES and target not in used:
                 issues.append(Issue("PT-12", str(path), f"No selection case uses target type '{target}', which the persona lists.", "warning"))
@@ -243,15 +245,17 @@ def _scan_folders(folders: list[Path]) -> tuple[list[Issue], list[tuple[Path, st
         seen_folders.add(real)
         names: set[str] = set()
         for file in sorted(real.glob("*.md")):
-            if file.name.lower() == "readme.md":
+            # A folder or named pipe with a .md name is not a persona, and reading a pipe would hang.
+            if file.name.lower() == "readme.md" or not file.is_file():
                 continue
-            names.add(file.stem)
             text = _read_text(file, issues)
             if text is None:
+                names.add(file.stem)  # It may be a persona, so its evals file isn't an orphan.
                 continue
             if text.replace("\r\n", "\n").split("\n", 1)[0].rstrip() != "---":
                 issues.append(Issue("PT-14", str(file), "Not a persona: its first line isn't '---'. It is left alone.", "warning"))
                 continue
+            names.add(file.stem)
             if file.stem in first_seen:
                 issues.append(Issue("PT-9", str(file), f"Another persona has this name: {first_seen[file.stem]}. Rename one of them."))
                 continue
@@ -264,9 +268,9 @@ def _scan_folders(folders: list[Path]) -> tuple[list[Issue], list[tuple[Path, st
 
 
 def _read_text(file: Path, issues: list[Issue]) -> str | None:
-    """Read a file as UTF-8, reporting PT-0 instead of raising."""
+    """Read a file as UTF-8, ignoring a byte order mark, reporting PT-0 instead of raising."""
     try:
-        return file.read_text(encoding="utf-8")
+        return file.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError:
         issues.append(Issue("PT-0", str(file), "Can't be read as UTF-8 text."))
     except OSError as error:
@@ -300,6 +304,8 @@ def _evals_issues(file: Path, persona: Persona) -> list[Issue] | None:
         data = json.loads(text)
     except json.JSONDecodeError as error:
         return [Issue("PT-6", f"{path}:{error.lineno}", f"Not valid JSON: {error.msg}.")]
+    except (ValueError, RecursionError):  # A number too long to read, or nesting too deep
+        return [Issue("PT-6", str(path), "Not usable JSON: too deeply nested, or a number too long.")]
     return lint_evals(data, persona, path)
 
 
@@ -446,6 +452,10 @@ def _read_frontmatter(lines: list[str], path: Path) -> tuple[_Frontmatter, list[
         return _Frontmatter(None, {}, None), [Issue("PT-1", f"{path}:1", "The frontmatter has no closing '---' line.")]
     source = "\n".join(lines[1:closing])
     try:
+        problem = _unsafe_yaml(source)
+        if problem is not None:
+            line, message = problem
+            return _Frontmatter(None, {}, closing + 1), [Issue("PT-1", f"{path}:{line}", message)]
         node = yaml.compose(source, Loader=yaml.SafeLoader)
         fields = yaml.safe_load(source)
     except yaml.YAMLError as error:
@@ -459,9 +469,31 @@ def _read_frontmatter(lines: list[str], path: Path) -> tuple[_Frontmatter, list[
     return _Frontmatter(fields, key_lines, closing + 1), []
 
 
+def _unsafe_yaml(source: str) -> tuple[int, str] | None:
+    """Find YAML that is costly to load: anchors and aliases, or deep nesting.
+
+    Aliases let a few lines expand into a huge value, and PyYAML slows sharply with depth, so
+    the events are read one at a time and the first problem stops the read. Returns the file
+    line and a message, or None if the frontmatter is safe to load.
+    """
+    depth = 0
+    for event in yaml.parse(source, Loader=yaml.SafeLoader):
+        line = event.start_mark.line + 2  # Frontmatter line 0 is line 2 of the file.
+        if isinstance(event, yaml.AliasEvent) or getattr(event, "anchor", None):
+            return line, "The frontmatter can't use YAML anchors (&) or aliases (*)."
+        if isinstance(event, yaml.CollectionStartEvent):
+            depth += 1
+            if depth > MAX_FRONTMATTER_DEPTH:
+                return line, f"The frontmatter is nested more than {MAX_FRONTMATTER_DEPTH} levels deep."
+        elif isinstance(event, yaml.CollectionEndEvent):
+            depth -= 1
+    return None
+
+
 def _check_fields(frontmatter: _Frontmatter, path: Path) -> list[Issue]:
     issues: list[Issue] = []
-    fields, at = frontmatter.fields, lambda key: f"{path}:{frontmatter.key_lines[key]}"
+    fields = frontmatter.fields
+    at = lambda key: f"{path}:{frontmatter.key_lines[key]}" if key in frontmatter.key_lines else str(path)
 
     def text(key: str, rule: str, required: bool = True) -> str | None:
         if key not in fields:
@@ -539,11 +571,11 @@ def main(argv: list[str] | None = None) -> int:
         summary, fatal = list_personas(args.folders, args.skip_evals)
         if summary is None:
             return _report(fatal)
-        print(json.dumps(summary, indent=2))
+        print(json.dumps(summary, indent=2, default=str))
         return 0
     issues = lint_folders(args.folders)
     if args.json:
-        print(json.dumps([dataclasses.asdict(issue) for issue in issues], indent=2))
+        print(json.dumps([dataclasses.asdict(issue) for issue in issues], indent=2, default=str))
         return 1 if any(issue.level == "error" for issue in issues) else 0
     return _report(issues)
 
