@@ -98,3 +98,8 @@ The two tracks share nothing and can be built in either order, or in parallel.
 - **Handed over from the Task 8 audit**, for the specs that own them:
   - `orchestrator` and `exploratory-session`: the references state three behaviour rules that belong in those skills (PE-4): don't edit session files, the order of `check-session` and `build`, and writing only to the session's own paths. Move them, with reasons, when the skills are written, and use the references' load triggers word for word in the skills' pointers.
   - `requirements-mode`: a one-line meaning for each `issue_type` (some overlap, such as `missing-scenario` and `unmet-need`), and how to record a contradiction between two lines when FC-7 checks a quote against one line.
+- **Left open after the hardening reviews (2026-11-10)**, accepted as trade-offs unless the owner wants them fixed:
+  - A symlinked `sessions/` or `evidence/` folder that points elsewhere inside the run gets a misleading FC-3 or FC-5 message, because the folder itself isn't resolved. Nothing outside the run is read.
+  - If the run directory's own path is swapped for a symlink while `build` runs, the report follows it. Agents create the run directory before any session starts, so this needs a hostile process on the same machine.
+  - Negative `time_box_minutes`, `total_tokens` and `duration_ms` are accepted. The contract doesn't say whether they should be.
+  - Python 3.10 is supported but untested here: development runs on 3.14. The integer-length limit is now enforced by the scripts, so it no longer depends on the version.
