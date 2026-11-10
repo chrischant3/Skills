@@ -567,7 +567,7 @@ def _check_requirements_mode(check: _Checker, block: dict, findings: list[tuple[
     if analysis is None:
         return
     try:
-        data = json.loads(analysis)
+        data = _load_json(analysis)
     except json.JSONDecodeError as error:
         check.error("FC-0", "run.inputs.requirements_analysis", f"Not valid JSON: {error.msg} at line {error.lineno}.")
         return
@@ -937,7 +937,7 @@ def _sessions_section(block: dict, sessions: dict[str, dict]) -> list[str]:
 
 
 def _duration(milliseconds: int) -> str:
-    minutes, seconds = divmod(round(milliseconds / 1000), 60)
+    minutes, seconds = divmod((milliseconds + 500) // 1000, 60)  # Integer maths: a float would overflow.
     return f"{minutes} min {seconds} s" if minutes else f"{seconds} s"
 
 
@@ -990,7 +990,10 @@ def build(run_dir: Path) -> list[Issue]:
     if not run_dir.is_dir():
         return [Issue("FC-0", "(run directory)", f"Not a folder: {run_dir}.")]
     report = run_dir / "report.md"
-    run, issues = _read_json(run_dir / "findings.json")
+    findings = run_dir / "findings.json"
+    if (findings.exists() or findings.is_symlink()) and not _is_file_inside(run_dir, "findings.json", ""):
+        return [Issue("FC-0", "findings.json", "Must be a regular file inside the run directory.")]
+    run, issues = _read_json(findings)
     sessions: dict[str, dict] = {}
     if not issues:
         issues, sessions = _validate(run, run_dir)
@@ -1006,6 +1009,7 @@ def build(run_dir: Path) -> list[Issue]:
         # leave half a report behind.
         handle, temporary = tempfile.mkstemp(dir=run_dir, prefix=".report.", suffix=".tmp")
         try:
+            os.chmod(temporary, 0o666 & ~_umask())  # mkstemp makes the file private (0600).
             with os.fdopen(handle, "w", encoding="utf-8") as file:
                 file.write(text)
             os.replace(temporary, report)
@@ -1013,16 +1017,43 @@ def build(run_dir: Path) -> list[Issue]:
             Path(temporary).unlink(missing_ok=True)
             raise
     except OSError as error:
-        issues.append(Issue("FC-0", "report.md", f"Cannot write the report: {error.strerror}."))
+        issues.append(Issue("FC-0", "report.md", f"Cannot write the report: {error.strerror or error}."))
     return issues
 
 
+# Python 3.11+ refuses longer integers by default; 3.10 would parse them, slowly. Enforcing the
+# same limit here keeps the result the same on every version.
+MAX_INTEGER_DIGITS = 4300
+
+
+def _parse_int(text: str) -> int:
+    if len(text.lstrip("-")) > MAX_INTEGER_DIGITS:
+        raise ValueError("integer too long")
+    return int(text)
+
+
+def _load_json(text: str) -> object:
+    return json.loads(text, parse_int=_parse_int)
+
+
+def _umask() -> int:
+    """The process's file mode mask. It can only be read by setting it, so it is set back at once."""
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
 def _read_json(path: Path) -> tuple[object, list[Issue]]:
-    """Read and parse a JSON file. Any failure is returned as an FC-0 issue, never raised."""
+    """Read and parse a JSON file. Any failure is returned as an FC-0 issue, never raised.
+
+    Only a regular file is read: opening a named pipe would wait for a writer forever.
+    """
     try:
-        return json.loads(path.read_text(encoding="utf-8")), []
+        if path.exists() and not path.is_file():
+            return None, [Issue("FC-0", "(file)", f"{path} is not a regular file.")]
+        return _load_json(path.read_text(encoding="utf-8")), []
     except OSError as error:
-        return None, [Issue("FC-0", "(file)", f"Cannot read {path}: {error.strerror}.")]
+        return None, [Issue("FC-0", "(file)", f"Cannot read {path}: {error.strerror or error}.")]
     except UnicodeDecodeError:
         return None, [Issue("FC-0", "(file)", f"{path} is not UTF-8 text.")]
     except json.JSONDecodeError as error:

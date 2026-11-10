@@ -166,7 +166,7 @@ Errors make `lint` exit non-zero. Warnings are printed but don't. Each check bel
 
 | Id | Level | Rule |
 |---|---|---|
-| PT-1 | error | The frontmatter has a closing `---` and parses as a YAML mapping. The parser's line number is reported. It uses no anchors (`&`) or aliases (`*`) and nests at most 10 levels deep, because either can make a short file very slow to load. |
+| PT-1 | error | The frontmatter has a closing `---` and parses as a YAML mapping. The parser's line number is reported. It is at most 10,000 characters, uses no anchors (`&`) or aliases (`*`), and nests at most 10 levels deep, because each of these can make a file very slow to load. A value YAML reads but Python can't build, such as the date 2026-02-30, also fails PT-1. |
 | PT-2 | error | `name` is present, is text, follows [Names](#names) and matches the file name. |
 | PT-3 | error | `targets` is present and is a non-empty list containing only `browser`, `api` and `requirement`, each at most once. |
 | PT-4 | error | `description` is present, is text, is not blank, and is at most 500 characters. `model`, if present, is text. |

@@ -1676,3 +1676,91 @@ def test_quote_with_a_path_does_not_count_as_file_evidence_for_a_defect(run):
     run.run["defects"][0]["evidence"] = [
         {"type": "quote", "text": "Old address", "source": "/orders/1", "path": "evidence/test-lead/D-01.png"}]
     assert _found(_issues(run), "FC-6", "defects[0].evidence")
+
+
+# --- Second review: what the first hardening pass missed ----------------------
+
+
+def _in_thread(function, seconds=5):
+    """Run function in a daemon thread. Returns its result, or fails the test if it hangs."""
+    import threading
+    result = []
+    worker = threading.Thread(target=lambda: result.append(function()), daemon=True)
+    worker.start()
+    worker.join(seconds)
+    assert not worker.is_alive(), "hung"
+    return result[0]
+
+
+def test_huge_duration_is_rendered_not_raised(run):
+    run.run["run"]["sessions"][0]["duration_ms"] = 10 ** 400
+    run.write()
+    assert fc.build(run.path) == [] and run.report.is_file()
+
+
+def test_findings_json_that_is_a_named_pipe_is_reported_without_hanging(run):
+    (run.path / "findings.json").unlink()
+    os.mkfifo(run.path / "findings.json")
+    issues = _in_thread(lambda: fc.build(run.path))
+    assert [i.rule for i in issues] == ["FC-0"]
+
+
+def test_check_session_on_a_named_pipe_is_reported_without_hanging(tmp_path):
+    os.mkfifo(tmp_path / f"{BUYER}.json")
+    issues = _in_thread(lambda: fc.check_session_file(tmp_path / f"{BUYER}.json"))
+    assert [i.rule for i in issues] == ["FC-0"]
+
+
+def test_findings_json_that_links_out_of_the_run_is_not_read(run, tmp_path):
+    run.write()
+    outside = tmp_path / "outside.json"
+    os.replace(run.path / "findings.json", outside)
+    (run.path / "findings.json").symlink_to(outside)
+    assert [i.rule for i in fc.build(run.path)] == ["FC-0"]
+
+
+def test_build_replaces_a_report_symlink_without_writing_through_it(run, tmp_path):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep me", encoding="utf-8")
+    run.write()
+    run.report.symlink_to(victim)
+    assert fc.build(run.path) == []
+    assert victim.read_text(encoding="utf-8") == "keep me"
+    assert not run.report.is_symlink() and run.report.read_text(encoding="utf-8").startswith("# Test report")
+
+
+def test_failed_build_removes_a_report_symlink_but_not_its_target(run, tmp_path):
+    victim = tmp_path / "victim.txt"
+    victim.write_text("keep me", encoding="utf-8")
+    run.run["run"]["sessions"][0]["id"] = 5
+    run.write()
+    run.report.symlink_to(victim)
+    assert any(issue.level == "error" for issue in fc.build(run.path))
+    assert victim.read_text(encoding="utf-8") == "keep me" and not run.report.is_symlink()
+
+
+def test_report_permissions_follow_the_umask(run):
+    old = os.umask(0o022)
+    try:
+        run.write()
+        assert fc.build(run.path) == []
+    finally:
+        os.umask(old)
+    assert run.report.stat().st_mode & 0o777 == 0o644
+
+
+@pytest.mark.parametrize("target", ["findings.json", f"sessions/{BUYER}.json"])
+def test_huge_integer_is_reported_even_without_pythons_digit_limit(run, target, capsys, monkeypatch):
+    import sys
+    if not hasattr(sys, "set_int_max_str_digits"):
+        pytest.skip("Python 3.10 has no digit limit to turn off.")
+    monkeypatch.setattr(sys, "set_int_max_str_digits", sys.set_int_max_str_digits)
+    old = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(0)
+    try:
+        run.write()
+        (run.path / target).write_text('{"x": ' + "1" * 5000 + "}", encoding="utf-8")
+        assert fc.main(["build", str(run.path)]) == 1
+    finally:
+        sys.set_int_max_str_digits(old)
+    assert "error FC-0" in capsys.readouterr().out

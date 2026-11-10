@@ -33,6 +33,9 @@ MAX_NAME_LENGTH = 40
 MAX_DESCRIPTION_LENGTH = 500
 # Real frontmatter is two or three levels deep; host fields such as tools may nest a little more.
 MAX_FRONTMATTER_DEPTH = 10
+# A full frontmatter is under 1,000 characters; the cap bounds how long parsing can take.
+MAX_FRONTMATTER_CHARACTERS = 10_000
+MAX_INTEGER_DIGITS = 4300  # Python 3.11's default, enforced so 3.10 behaves the same.
 SECTIONS = ("Approach", "What you care about", "Output Format", "Rules", "Composition")
 MAX_BODY_LINES = 150
 HEADING = re.compile(r"(#{1,6}) (.*)")
@@ -301,7 +304,7 @@ def _evals_issues(file: Path, persona: Persona) -> list[Issue] | None:
     if text is None:
         return issues
     try:
-        data = json.loads(text)
+        data = json.loads(text, parse_int=_parse_int)
     except json.JSONDecodeError as error:
         return [Issue("PT-6", f"{path}:{error.lineno}", f"Not valid JSON: {error.msg}.")]
     except (ValueError, RecursionError):  # A number too long to read, or nesting too deep
@@ -458,6 +461,8 @@ def _read_frontmatter(lines: list[str], path: Path) -> tuple[_Frontmatter, list[
             return _Frontmatter(None, {}, closing + 1), [Issue("PT-1", f"{path}:{line}", message)]
         node = yaml.compose(source, Loader=yaml.SafeLoader)
         fields = yaml.safe_load(source)
+    except ValueError as error:  # A value YAML can read but Python can't build, such as 2026-02-30
+        return _Frontmatter(None, {}, closing + 1), [Issue("PT-1", f"{path}:2", f"The frontmatter has a value that can't be read: {error}.")]
     except yaml.YAMLError as error:
         mark = getattr(error, "problem_mark", None)
         line = mark.line + 2 if mark else 1  # Frontmatter line 0 is line 2 of the file.
@@ -469,6 +474,12 @@ def _read_frontmatter(lines: list[str], path: Path) -> tuple[_Frontmatter, list[
     return _Frontmatter(fields, key_lines, closing + 1), []
 
 
+def _parse_int(text: str) -> int:
+    if len(text.lstrip("-")) > MAX_INTEGER_DIGITS:
+        raise ValueError("integer too long")
+    return int(text)
+
+
 def _unsafe_yaml(source: str) -> tuple[int, str] | None:
     """Find YAML that is costly to load: anchors and aliases, or deep nesting.
 
@@ -476,6 +487,8 @@ def _unsafe_yaml(source: str) -> tuple[int, str] | None:
     the events are read one at a time and the first problem stops the read. Returns the file
     line and a message, or None if the frontmatter is safe to load.
     """
+    if len(source) > MAX_FRONTMATTER_CHARACTERS:
+        return 2, f"The frontmatter is {len(source)} characters; the most is {MAX_FRONTMATTER_CHARACTERS}."
     depth = 0
     for event in yaml.parse(source, Loader=yaml.SafeLoader):
         line = event.start_mark.line + 2  # Frontmatter line 0 is line 2 of the file.

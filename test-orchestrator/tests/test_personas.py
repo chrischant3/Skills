@@ -860,3 +860,38 @@ def test_any_evals_field_with_a_wrong_value_never_raises(field, value):
         parent = parent[step]
     parent[field[-1]] = value
     _lint_evals(evals)
+
+
+# --- Second review: what the first hardening pass missed ----------------------
+
+
+def test_yaml_date_that_cannot_exist_is_pt1():
+    text = _with_frontmatter_line("model: sonnet", "model: sonnet\nhost_field: 2026-02-30")
+    assert _found(_lint(text), "PT-1")
+
+
+def test_huge_yaml_integer_never_raises():
+    # Python 3.11+ refuses it (PT-1); 3.10 reads it as a host field. Neither may raise.
+    _lint(_with_frontmatter_line("model: sonnet", "model: sonnet\nhost_field: " + "1" * 5000))
+
+
+def test_frontmatter_over_the_size_limit_is_pt1_quickly():
+    import time
+    text = _with_frontmatter_line("model: sonnet", "tools: [" + "a," * 200000 + "a]")
+    start = time.monotonic()
+    assert _found(_lint(text), "PT-1")
+    assert time.monotonic() - start < 1
+
+
+def test_evals_huge_integer_is_pt6_even_without_pythons_digit_limit(tmp_path):
+    import sys
+    if not hasattr(sys, "set_int_max_str_digits"):
+        pytest.skip("Python 3.10 has no digit limit to turn off.")
+    _write_persona_folder(tmp_path, evals='{"persona": ' + "1" * 5000 + "}")
+    old = sys.get_int_max_str_digits()
+    sys.set_int_max_str_digits(0)
+    try:
+        issues = pt.lint_folders([tmp_path])
+    finally:
+        sys.set_int_max_str_digits(old)
+    assert _found(issues, "PT-6")
