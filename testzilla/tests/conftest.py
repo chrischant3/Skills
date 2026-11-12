@@ -22,10 +22,16 @@ def session():
                 "kind": "defect",
                 "title": "Saved address lost when switching tabs",
                 "where": "/checkout/address",
-                "steps": ["Open checkout in two tabs", "Edit the address in tab 1", "Submit in tab 2"],
+                "steps": [
+                    "Open checkout in two tabs",
+                    "Edit the address in tab 1",
+                    "Submit in tab 2",
+                ],
                 "expected": "The edited address is used",
                 "actual": "The order uses the old address",
-                "evidence": [{"type": "screenshot", "path": f"evidence/{SESSION_ID}/F1.png"}],
+                "evidence": [
+                    {"type": "screenshot", "path": f"evidence/{SESSION_ID}/F1.png"}
+                ],
             },
             {
                 "id": f"{SESSION_ID}-F2",
@@ -113,10 +119,16 @@ def _valid_sessions() -> dict:
                     "kind": "defect",
                     "title": "Saved address lost when switching tabs",
                     "where": "/checkout/address",
-                    "steps": ["Open checkout in two tabs", "Edit the address in tab 1", "Submit in tab 2"],
+                    "steps": [
+                        "Open checkout in two tabs",
+                        "Edit the address in tab 1",
+                        "Submit in tab 2",
+                    ],
                     "expected": "The edited address is used",
                     "actual": "The order uses the old address",
-                    "evidence": [{"type": "screenshot", "path": f"evidence/{BUYER}/F1.png"}],
+                    "evidence": [
+                        {"type": "screenshot", "path": f"evidence/{BUYER}/F1.png"}
+                    ],
                 },
                 {
                     "id": f"{BUYER}-F2",
@@ -141,7 +153,9 @@ def _valid_sessions() -> dict:
                     "steps": ["Add two items", "Remove one"],
                     "expected": "Total drops by the item's price",
                     "actual": "Total is unchanged",
-                    "evidence": [{"type": "response", "path": f"evidence/{TESTER}/F1.txt"}],
+                    "evidence": [
+                        {"type": "response", "path": f"evidence/{TESTER}/F1.txt"}
+                    ],
                 },
                 {
                     "id": f"{TESTER}-F2",
@@ -151,7 +165,9 @@ def _valid_sessions() -> dict:
                     "steps": ["Apply SAVE10 to a sale item"],
                     "expected": "Ten percent off",
                     "actual": "Code refused",
-                    "evidence": [{"type": "response", "path": f"evidence/{TESTER}/F2.txt"}],
+                    "evidence": [
+                        {"type": "response", "path": f"evidence/{TESTER}/F2.txt"}
+                    ],
                 },
             ],
             "coverage": ["basket", "discount codes"],
@@ -199,12 +215,25 @@ def _valid_run() -> dict:
                 "description": "An address edited in one tab is not used by an order placed from another.",
                 "found_by": [f"{BUYER}-F1"],
                 "where": "/checkout/address",
-                "steps": ["Open checkout in two tabs", "Edit the address in tab 1", "Submit in tab 2"],
+                "steps": [
+                    "Open checkout in two tabs",
+                    "Edit the address in tab 1",
+                    "Submit in tab 2",
+                ],
                 "expected": "The edited address is used",
                 "actual": "The order uses the old address",
-                "evidence": [{"type": "screenshot", "path": "evidence/test-lead/D-01.png"}],
-                "verification": {"attempts": 2, "notes": "Reproduced on the second attempt."},
-                "repro": {"kind": "browser", "path": "repro/D-01.spec.ts", "run_log": "repro/D-01.log"},
+                "evidence": [
+                    {"type": "screenshot", "path": "evidence/test-lead/D-01.png"}
+                ],
+                "verification": {
+                    "attempts": 2,
+                    "notes": "Reproduced on the second attempt.",
+                },
+                "repro": {
+                    "kind": "browser",
+                    "path": "repro/D-01.spec.ts",
+                    "run_log": "repro/D-01.log",
+                },
             }
         ],
         "observations": [
@@ -223,7 +252,9 @@ def _valid_run() -> dict:
                 "id": "U-01",
                 "title": "Basket total wrong after removing an item",
                 "found_by": [f"{TESTER}-F1"],
-                "tried": ["Repeated the steps three times; the total updated each time"],
+                "tried": [
+                    "Repeated the steps three times; the total updated each time"
+                ],
             }
         ],
         "rejected": [
@@ -232,7 +263,9 @@ def _valid_run() -> dict:
                 "title": "Discount code rejected",
                 "found_by": [f"{TESTER}-F2"],
                 "reason": "The code applies to full-price items only, as the page states.",
-                "basis": [{"type": "screenshot", "path": "evidence/test-lead/X-01.png"}],
+                "basis": [
+                    {"type": "screenshot", "path": "evidence/test-lead/X-01.png"}
+                ],
             }
         ],
     }

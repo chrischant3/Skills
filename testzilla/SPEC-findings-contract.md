@@ -276,10 +276,11 @@ Run from `testzilla/`. Both commands print one line per issue, as `<level> <rule
 @dataclass(frozen=True)
 class Issue:
     """One contract violation: the rule broken, where, and whether it blocks the build."""
-    rule: str      # "FC-4"
-    path: str      # "defects[0].found_by[1]"
+
+    rule: str  # "FC-4"
+    path: str  # "defects[0].found_by[1]"
     message: str
-    level: str     # "error" or "warning"
+    level: str  # "error" or "warning"
 
 
 def validate_run(run: dict, run_dir: Path) -> list[Issue]:

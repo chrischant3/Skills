@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 import findings as fc
-from conftest import BUYER, SESSION_ID, TESTER
+from .conftest import BUYER, SESSION_ID, TESTER
 
 
 def _found(issues, rule, path=None):
@@ -56,13 +56,27 @@ def test_missing_session_field_is_reported(session, field):
 
 @pytest.mark.parametrize(
     "index, field",
-    [(0, f) for f in ["id", "kind", "title", "where", "steps", "expected", "actual", "evidence"]]
+    [
+        (0, f)
+        for f in [
+            "id",
+            "kind",
+            "title",
+            "where",
+            "steps",
+            "expected",
+            "actual",
+            "evidence",
+        ]
+    ]
     + [(1, f) for f in ["id", "kind", "title", "experienced", "persona_impact"]]
     + [(2, f) for f in ["id", "kind", "title", "issue_type"]],
 )
 def test_missing_finding_field_is_reported(session, index, field):
     del session["findings"][index][field]
-    assert _found(fc.validate_session(session, SESSION_ID), "FC-1", f"findings[{index}].{field}")
+    assert _found(
+        fc.validate_session(session, SESSION_ID), "FC-1", f"findings[{index}].{field}"
+    )
 
 
 def test_blank_required_text_counts_as_missing(session):
@@ -72,7 +86,9 @@ def test_blank_required_text_counts_as_missing(session):
 
 def test_requirement_issue_with_quote_needs_a_locator(session):
     del session["findings"][2]["locator"]
-    assert _found(fc.validate_session(session, SESSION_ID), "FC-1", "findings[2].locator")
+    assert _found(
+        fc.validate_session(session, SESSION_ID), "FC-1", "findings[2].locator"
+    )
 
 
 def test_requirement_issue_needs_a_quote_or_a_gap(session):
@@ -84,7 +100,9 @@ def test_gap_needs_a_description_of_what_is_missing(session):
     issue = session["findings"][2]
     del issue["quote"], issue["locator"]
     issue["gap"] = True
-    assert _found(fc.validate_session(session, SESSION_ID), "FC-1", "findings[2].missing")
+    assert _found(
+        fc.validate_session(session, SESSION_ID), "FC-1", "findings[2].missing"
+    )
 
 
 # --- Session findings: allowed values (FC-1) ------------------------------
@@ -93,10 +111,19 @@ def test_gap_needs_a_description_of_what_is_missing(session):
 @pytest.mark.parametrize(
     "path, mutate",
     [
-        ("session.stopped_because", lambda s: s["session"].update(stopped_because="bored")),
+        (
+            "session.stopped_because",
+            lambda s: s["session"].update(stopped_because="bored"),
+        ),
         ("findings[0].kind", lambda s: s["findings"][0].update(kind="bug")),
-        ("findings[2].issue_type", lambda s: s["findings"][2].update(issue_type="typo")),
-        ("findings[0].evidence[0].type", lambda s: s["findings"][0]["evidence"][0].update(type="video")),
+        (
+            "findings[2].issue_type",
+            lambda s: s["findings"][2].update(issue_type="typo"),
+        ),
+        (
+            "findings[0].evidence[0].type",
+            lambda s: s["findings"][0]["evidence"][0].update(type="video"),
+        ),
     ],
 )
 def test_value_outside_the_allowed_list_is_reported(session, path, mutate):
@@ -137,7 +164,9 @@ def test_wrong_type_is_reported_not_raised(session, path, mutate):
 @pytest.mark.parametrize("kind", ["screenshot", "response", "log"])
 def test_file_evidence_needs_a_path(session, kind):
     session["findings"][0]["evidence"] = [{"type": kind}]
-    assert _found(fc.validate_session(session, SESSION_ID), "FC-1", "findings[0].evidence[0].path")
+    assert _found(
+        fc.validate_session(session, SESSION_ID), "FC-1", "findings[0].evidence[0].path"
+    )
 
 
 @pytest.mark.parametrize("field", ["text", "source"])
@@ -145,21 +174,33 @@ def test_quote_evidence_needs_its_text_and_where_it_came_from(session, field):
     quote = {"type": "quote", "text": "Out of stock", "source": "/basket"}
     del quote[field]
     session["findings"][0]["evidence"].append(quote)
-    assert _found(fc.validate_session(session, SESSION_ID), "FC-1", f"findings[0].evidence[1].{field}")
+    assert _found(
+        fc.validate_session(session, SESSION_ID),
+        "FC-1",
+        f"findings[0].evidence[1].{field}",
+    )
 
 
 def test_defect_backed_only_by_a_quote_is_reported(session):
-    session["findings"][0]["evidence"] = [{"type": "quote", "text": "It broke", "source": "/checkout"}]
-    assert _found(fc.validate_session(session, SESSION_ID), "FC-6", "findings[0].evidence")
+    session["findings"][0]["evidence"] = [
+        {"type": "quote", "text": "It broke", "source": "/checkout"}
+    ]
+    assert _found(
+        fc.validate_session(session, SESSION_ID), "FC-6", "findings[0].evidence"
+    )
 
 
 def test_defect_with_empty_evidence_is_reported(session):
     session["findings"][0]["evidence"] = []
-    assert _found(fc.validate_session(session, SESSION_ID), "FC-6", "findings[0].evidence")
+    assert _found(
+        fc.validate_session(session, SESSION_ID), "FC-6", "findings[0].evidence"
+    )
 
 
 def test_observation_may_be_backed_by_a_quote_alone(session):
-    session["findings"][1]["evidence"] = [{"type": "quote", "text": "Thanks!", "source": "/done"}]
+    session["findings"][1]["evidence"] = [
+        {"type": "quote", "text": "Thanks!", "source": "/done"}
+    ]
     assert fc.validate_session(session, SESSION_ID) == []
 
 
@@ -171,7 +212,9 @@ def test_session_id_must_match_the_expected_id(session):
     assert _found(issues, "FC-3", "session.id")
 
 
-@pytest.mark.parametrize("bad_id", ["Buyer-1", "buyer_1", "buyer", "buyer-", "buyer-1-"])
+@pytest.mark.parametrize(
+    "bad_id", ["Buyer-1", "buyer_1", "buyer", "buyer-", "buyer-1-"]
+)
 def test_session_id_must_follow_the_id_format(session, bad_id):
     session["session"]["id"] = bad_id
     assert _found(fc.validate_session(session, bad_id), "FC-2", "session.id")
@@ -179,7 +222,13 @@ def test_session_id_must_follow_the_id_format(session, bad_id):
 
 @pytest.mark.parametrize(
     "finding_id",
-    ["technical-tester-1-F1", "impatient-repeat-buyer-10-F1", f"{SESSION_ID}-1", f"{SESSION_ID}-Fx", f"{SESSION_ID}-F"],
+    [
+        "technical-tester-1-F1",
+        "impatient-repeat-buyer-10-F1",
+        f"{SESSION_ID}-1",
+        f"{SESSION_ID}-Fx",
+        f"{SESSION_ID}-F",
+    ],
 )
 def test_finding_id_must_be_its_session_id_then_f_and_a_number(session, finding_id):
     session["findings"][0]["id"] = finding_id
@@ -196,7 +245,11 @@ def test_every_fault_is_reported_in_one_pass(session):
     session["findings"][1]["kind"] = "bug"
     session["session"]["stopped_because"] = "bored"
     issues = fc.validate_session(session, SESSION_ID)
-    assert {i.path for i in issues} >= {"findings[0].title", "findings[1].kind", "session.stopped_because"}
+    assert {i.path for i in issues} >= {
+        "findings[0].title",
+        "findings[1].kind",
+        "session.stopped_because",
+    }
 
 
 # --- check-session command -------------------------------------------------
@@ -205,7 +258,9 @@ def test_every_fault_is_reported_in_one_pass(session):
 def _write_session(tmp_path, data, name=SESSION_ID):
     path = tmp_path / "sessions" / f"{name}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(data if isinstance(data, str) else json.dumps(data), encoding="utf-8")
+    path.write_text(
+        data if isinstance(data, str) else json.dumps(data), encoding="utf-8"
+    )
     return path
 
 
@@ -227,7 +282,9 @@ def test_check_session_lists_every_fault_and_exits_non_zero(tmp_path, session, c
     assert "error FC-1 findings[1].kind:" in out
 
 
-def test_check_session_uses_the_file_name_as_the_expected_session_id(tmp_path, session, capsys):
+def test_check_session_uses_the_file_name_as_the_expected_session_id(
+    tmp_path, session, capsys
+):
     path = _write_session(tmp_path, session, name="technical-tester-1")
     assert fc.main(["check-session", str(path)]) == 1
     assert "FC-3 session.id" in capsys.readouterr().out
@@ -271,13 +328,18 @@ def test_valid_run_has_no_errors(run):
 # --- Run file: required fields and allowed values (FC-1) -------------------
 
 
-@pytest.mark.parametrize("field", ["id", "date", "mode", "target", "isolated", "inputs", "test_lead", "sessions"])
+@pytest.mark.parametrize(
+    "field",
+    ["id", "date", "mode", "target", "isolated", "inputs", "test_lead", "sessions"],
+)
 def test_missing_run_field_is_reported(run, field):
     del run.run["run"][field]
     assert _found(_issues(run), "FC-1", f"run.{field}")
 
 
-@pytest.mark.parametrize("field", ["id", "charter", "time_box_minutes", "model", "status"])
+@pytest.mark.parametrize(
+    "field", ["id", "charter", "time_box_minutes", "model", "status"]
+)
 def test_missing_session_entry_field_is_reported(run, field):
     del run.run["run"]["sessions"][0][field]
     assert _found(_issues(run), "FC-1", f"run.sessions[0].{field}")
@@ -285,8 +347,26 @@ def test_missing_session_entry_field_is_reported(run, field):
 
 @pytest.mark.parametrize(
     "records, field",
-    [("defects", f) for f in ["id", "title", "severity", "description", "found_by", "where", "steps", "expected", "actual", "evidence", "verification"]]
-    + [("observations", f) for f in ["id", "title", "found_by", "experienced", "why_it_matters", "where"]]
+    [
+        ("defects", f)
+        for f in [
+            "id",
+            "title",
+            "severity",
+            "description",
+            "found_by",
+            "where",
+            "steps",
+            "expected",
+            "actual",
+            "evidence",
+            "verification",
+        ]
+    ]
+    + [
+        ("observations", f)
+        for f in ["id", "title", "found_by", "experienced", "why_it_matters", "where"]
+    ]
     + [("unconfirmed", f) for f in ["id", "title", "found_by", "tried"]]
     + [("rejected", f) for f in ["id", "title", "found_by", "reason", "basis"]],
 )
@@ -298,7 +378,13 @@ def test_missing_record_field_is_reported(run, records, field):
 def test_run_file_with_no_record_lists_is_valid(run):
     run.sessions[BUYER]["findings"] = []
     run.sessions[TESTER]["findings"] = []
-    for records in ["defects", "observations", "requirements_findings", "unconfirmed", "rejected"]:
+    for records in [
+        "defects",
+        "observations",
+        "requirements_findings",
+        "unconfirmed",
+        "rejected",
+    ]:
         del run.run[records]
     assert _errors(run) == []
 
@@ -309,7 +395,12 @@ def test_missing_nested_field_is_reported(run):
     del run.run["run"]["target"]["ref"]
     del run.run["run"]["test_lead"]["model"]
     paths = {i.path for i in _issues(run) if i.rule == "FC-1"}
-    assert paths >= {"defects[0].verification.attempts", "defects[0].repro.run_log", "run.target.ref", "run.test_lead.model"}
+    assert paths >= {
+        "defects[0].verification.attempts",
+        "defects[0].repro.run_log",
+        "run.target.ref",
+        "run.test_lead.model",
+    }
 
 
 def test_failed_session_needs_a_reason(run):
@@ -334,9 +425,15 @@ def test_baseline_session_may_have_no_persona(run):
     [
         ("run.mode", lambda r: r["run"].update(mode="smoke")),
         ("run.target.type", lambda r: r["run"]["target"].update(type="cli")),
-        ("run.sessions[0].status", lambda r: r["run"]["sessions"][0].update(status="done")),
+        (
+            "run.sessions[0].status",
+            lambda r: r["run"]["sessions"][0].update(status="done"),
+        ),
         ("defects[0].severity", lambda r: r["defects"][0].update(severity="critical")),
-        ("rejected[0].basis[0].type", lambda r: r["rejected"][0]["basis"][0].update(type="hunch")),
+        (
+            "rejected[0].basis[0].type",
+            lambda r: r["rejected"][0]["basis"][0].update(type="hunch"),
+        ),
     ],
 )
 def test_run_value_outside_the_allowed_list_is_reported(run, path, mutate):
@@ -353,8 +450,14 @@ def test_run_value_outside_the_allowed_list_is_reported(run, path, mutate):
         ("run", lambda r: r.update(run=[])),
         ("run.isolated", lambda r: r["run"].update(isolated="yes")),
         ("run.sessions", lambda r: r["run"].update(sessions={})),
-        ("run.sessions[0].time_box_minutes", lambda r: r["run"]["sessions"][0].update(time_box_minutes="20")),
-        ("run.sessions[0].total_tokens", lambda r: r["run"]["sessions"][0].update(total_tokens=True)),
+        (
+            "run.sessions[0].time_box_minutes",
+            lambda r: r["run"]["sessions"][0].update(time_box_minutes="20"),
+        ),
+        (
+            "run.sessions[0].total_tokens",
+            lambda r: r["run"]["sessions"][0].update(total_tokens=True),
+        ),
         ("defects", lambda r: r.update(defects="none")),
         ("defects[0]", lambda r: r["defects"].__setitem__(0, "D-01")),
         ("defects[0].found_by", lambda r: r["defects"][0].update(found_by="buyer")),
@@ -370,7 +473,9 @@ def test_malformed_session_file_is_reported(run):
     run.write()
     (run.path / "sessions" / f"{BUYER}.json").write_text("{not json", encoding="utf-8")
     issues = fc.validate_run(run.run, run.path)
-    assert any(i.rule == "FC-0" and i.path.startswith(f"sessions/{BUYER}.json") for i in issues)
+    assert any(
+        i.rule == "FC-0" and i.path.startswith(f"sessions/{BUYER}.json") for i in issues
+    )
 
 
 def test_faults_inside_a_session_file_are_reported_with_the_file_name(run):
@@ -388,7 +493,13 @@ def test_input_file_that_does_not_exist_is_reported(run):
 
 @pytest.mark.parametrize(
     "records, bad_id",
-    [("defects", "D-1"), ("defects", "X-01"), ("observations", "O-1a"), ("unconfirmed", "u-01"), ("rejected", "X01")],
+    [
+        ("defects", "D-1"),
+        ("defects", "X-01"),
+        ("observations", "O-1a"),
+        ("unconfirmed", "u-01"),
+        ("rejected", "X01"),
+    ],
 )
 def test_record_id_must_follow_its_format(run, records, bad_id):
     run.run[records][0]["id"] = bad_id
@@ -446,14 +557,23 @@ def test_requirement_target_needs_requirements_mode(run):
 
 
 def test_defects_are_not_allowed_in_requirements_mode(run):
-    run.run["run"].update(mode="requirements", target={"type": "requirement", "ref": "Story 14"})
+    run.run["run"].update(
+        mode="requirements", target={"type": "requirement", "ref": "Story 14"}
+    )
     assert _found(_issues(run), "FC-8", "defects")
 
 
 def test_requirements_findings_are_not_allowed_in_exploratory_mode(run):
     run.run["requirements_findings"] = [
-        {"id": "RQ-01", "title": "Limit unclear", "issue_type": "ambiguity", "found_by": [f"{BUYER}-F2"],
-         "question": "Is there a limit?", "quote": "multiple addresses", "locator": "L14"}
+        {
+            "id": "RQ-01",
+            "title": "Limit unclear",
+            "issue_type": "ambiguity",
+            "found_by": [f"{BUYER}-F2"],
+            "question": "Is there a limit?",
+            "quote": "multiple addresses",
+            "locator": "L14",
+        }
     ]
     assert _found(_issues(run), "FC-8", "requirements_findings")
 
@@ -485,9 +605,17 @@ def test_report_summary_shows_the_run_and_a_count_for_each_category(run):
 def test_report_lists_each_session_with_its_charter_and_what_it_covered(run):
     fc.main(["build", str(run.path)])
     report = run.report.read_text(encoding="utf-8")
-    sessions = report[report.index("## Sessions"):]
-    for expected in [BUYER, "Buy a previously bought item using saved details.", "claude-sonnet-5-5",
-                     "time-box", "84,852", "20 min 3 s", "checkout; saved addresses", TESTER]:
+    sessions = report[report.index("## Sessions") :]
+    for expected in [
+        BUYER,
+        "Buy a previously bought item using saved details.",
+        "claude-sonnet-5-5",
+        "time-box",
+        "84,852",
+        "20 min 3 s",
+        "checkout; saved addresses",
+        TESTER,
+    ]:
         assert expected in sessions
 
 
@@ -530,7 +658,11 @@ def test_failed_build_removes_an_earlier_report(run):
 
 def test_build_leaves_no_temporary_files_behind(run):
     fc.main(["build", str(run.path)])
-    assert sorted(p.name for p in run.path.iterdir() if p.is_file()) == [".gitignore", "findings.json", "report.md"]
+    assert sorted(p.name for p in run.path.iterdir() if p.is_file()) == [
+        ".gitignore",
+        "findings.json",
+        "report.md",
+    ]
 
 
 @pytest.mark.parametrize("content", ["{not json", "[]", None])
@@ -602,7 +734,9 @@ def test_two_sessions_finding_the_same_thing_can_share_a_record(run):
 
 
 def test_defect_can_be_found_by_the_test_lead(run):
-    run.run["defects"].append(dict(run.run["defects"][0], id="D-02", found_by=["test-lead"]))
+    run.run["defects"].append(
+        dict(run.run["defects"][0], id="D-02", found_by=["test-lead"])
+    )
     assert _errors(run) == []
 
 
@@ -639,7 +773,9 @@ def test_finding_split_with_distinct_parts_is_valid(run):
 
 def _fail_tester_session(run):
     """Record the technical tester's session as failed and drop the records that came from it."""
-    run.run["run"]["sessions"][1].update(status="failed", failure="The agent stopped responding after 4 minutes.")
+    run.run["run"]["sessions"][1].update(
+        status="failed", failure="The agent stopped responding after 4 minutes."
+    )
     run.run["unconfirmed"] = []
     run.run["rejected"] = []
 
@@ -653,7 +789,9 @@ def test_run_with_a_failed_session_and_no_file_for_it_is_valid(run):
 def test_failed_session_file_is_not_read(run):
     _fail_tester_session(run)
     run.write()
-    (run.path / "sessions" / f"{TESTER}.json").write_text("{truncated", encoding="utf-8")
+    (run.path / "sessions" / f"{TESTER}.json").write_text(
+        "{truncated", encoding="utf-8"
+    )
     assert [i for i in fc.validate_run(run.run, run.path) if i.level == "error"] == []
 
 
@@ -685,7 +823,9 @@ def test_run_evidence_file_that_does_not_exist_is_reported(run):
 
 def test_path_that_leaves_the_run_directory_through_dot_dot_is_reported(run):
     (run.path.parent / "outside.png").write_text("x", encoding="utf-8")
-    run.run["defects"][0]["evidence"][0]["path"] = "evidence/test-lead/../../../outside.png"
+    run.run["defects"][0]["evidence"][0]["path"] = (
+        "evidence/test-lead/../../../outside.png"
+    )
     assert _found(_issues(run), "FC-5", "defects[0].evidence[0].path")
 
 
@@ -714,23 +854,43 @@ def test_absolute_path_outside_the_run_directory_is_reported(run):
 
 
 def test_session_evidence_outside_its_own_folder_is_reported(run):
-    run.sessions[BUYER]["findings"][0]["evidence"][0]["path"] = f"evidence/{TESTER}/F1.txt"
-    assert _found(_issues(run), "FC-5", f"sessions/{BUYER}.json:findings[0].evidence[0].path")
+    run.sessions[BUYER]["findings"][0]["evidence"][0]["path"] = (
+        f"evidence/{TESTER}/F1.txt"
+    )
+    assert _found(
+        _issues(run), "FC-5", f"sessions/{BUYER}.json:findings[0].evidence[0].path"
+    )
 
 
 def test_session_evidence_file_that_does_not_exist_is_reported(run):
-    run.sessions[BUYER]["findings"][0]["evidence"][0]["path"] = f"evidence/{BUYER}/missing.png"
-    assert _found(_issues(run), "FC-5", f"sessions/{BUYER}.json:findings[0].evidence[0].path")
+    run.sessions[BUYER]["findings"][0]["evidence"][0]["path"] = (
+        f"evidence/{BUYER}/missing.png"
+    )
+    assert _found(
+        _issues(run), "FC-5", f"sessions/{BUYER}.json:findings[0].evidence[0].path"
+    )
 
 
 @pytest.mark.parametrize(
     "path, mutate",
     [
-        ("defects[0].evidence[0].path", lambda r: r["defects"][0]["evidence"][0].update(path=f"evidence/{BUYER}/F1.png")),
-        ("rejected[0].basis[0].path", lambda r: r["rejected"][0]["basis"][0].update(path=f"evidence/{BUYER}/F1.png")),
+        (
+            "defects[0].evidence[0].path",
+            lambda r: r["defects"][0]["evidence"][0].update(
+                path=f"evidence/{BUYER}/F1.png"
+            ),
+        ),
+        (
+            "rejected[0].basis[0].path",
+            lambda r: r["rejected"][0]["basis"][0].update(
+                path=f"evidence/{BUYER}/F1.png"
+            ),
+        ),
         (
             "observations[0].evidence[0].path",
-            lambda r: r["observations"][0].update(evidence=[{"type": "screenshot", "path": f"evidence/{BUYER}/F1.png"}]),
+            lambda r: r["observations"][0].update(
+                evidence=[{"type": "screenshot", "path": f"evidence/{BUYER}/F1.png"}]
+            ),
         ),
     ],
 )
@@ -741,7 +901,11 @@ def test_run_file_evidence_outside_the_test_lead_folder_is_reported(run, path, m
 
 @pytest.mark.parametrize(
     "key, value",
-    [("path", "evidence/test-lead/D-01.png"), ("run_log", "repro/missing.log"), ("path", "repro/../findings.json")],
+    [
+        ("path", "evidence/test-lead/D-01.png"),
+        ("run_log", "repro/missing.log"),
+        ("path", "repro/../findings.json"),
+    ],
 )
 def test_repro_files_must_exist_inside_the_repro_folder(run, key, value):
     run.run["defects"][0]["repro"][key] = value
@@ -749,7 +913,9 @@ def test_repro_files_must_exist_inside_the_repro_folder(run, key, value):
 
 
 def test_quote_evidence_has_no_path_to_check(run):
-    run.run["rejected"][0]["basis"] = [{"type": "quote", "text": "Full-price items only", "source": "/basket"}]
+    run.run["rejected"][0]["basis"] = [
+        {"type": "quote", "text": "Full-price items only", "source": "/basket"}
+    ]
     assert _errors(run) == []
 
 
@@ -757,7 +923,9 @@ def test_quote_evidence_has_no_path_to_check(run):
 
 
 def test_confirmed_defect_whose_only_evidence_is_a_quote_is_reported(run):
-    run.run["defects"][0]["evidence"] = [{"type": "quote", "text": "Old address", "source": "/orders/1"}]
+    run.run["defects"][0]["evidence"] = [
+        {"type": "quote", "text": "Old address", "source": "/orders/1"}
+    ]
     assert _found(_issues(run), "FC-6", "defects[0].evidence")
 
 
@@ -773,12 +941,16 @@ def test_confirmed_defect_needs_a_repro_or_a_reason_there_is_none(run):
 
 def test_confirmed_defect_with_a_reason_there_is_no_repro_is_valid(run):
     del run.run["defects"][0]["repro"]
-    run.run["defects"][0]["repro_not_possible"] = "Timing-dependent race between two tabs."
+    run.run["defects"][0]["repro_not_possible"] = (
+        "Timing-dependent race between two tabs."
+    )
     assert _errors(run) == []
 
 
 def test_confirmed_defect_cannot_have_both_a_repro_and_a_reason_there_is_none(run):
-    run.run["defects"][0]["repro_not_possible"] = "Timing-dependent race between two tabs."
+    run.run["defects"][0]["repro_not_possible"] = (
+        "Timing-dependent race between two tabs."
+    )
     assert _found(_issues(run), "FC-6", "defects[0]")
 
 
@@ -788,7 +960,12 @@ def test_confirmed_defect_cannot_have_both_a_repro_and_a_reason_there_is_none(ru
 def _add_defect(run, defect_id, severity, **changes):
     """Add a defect found by the test lead, so it needs no raw finding of its own."""
     defect = json.loads(json.dumps(run.run["defects"][0]))
-    defect.update(id=defect_id, severity=severity, title=f"{severity.title()} defect {defect_id}", found_by=["test-lead"])
+    defect.update(
+        id=defect_id,
+        severity=severity,
+        title=f"{severity.title()} defect {defect_id}",
+        found_by=["test-lead"],
+    )
     defect.update(changes)
     run.run["defects"].append(defect)
     return defect
@@ -816,7 +993,11 @@ def test_report_lists_confirmed_defects_from_high_to_low_severity(run):
 
 def test_report_comes_with_defects_straight_after_the_summary(run):
     report = _build_report(run)
-    assert report.index("## Summary") < report.index("## Confirmed defects") < report.index("## Sessions")
+    assert (
+        report.index("## Summary")
+        < report.index("## Confirmed defects")
+        < report.index("## Sessions")
+    )
 
 
 def test_report_shows_each_defect_in_full(run):
@@ -842,7 +1023,9 @@ def test_report_shows_each_defect_in_full(run):
 
 def test_report_names_the_test_lead_as_finder(run):
     _add_defect(run, "D-02", "low")
-    assert "`test-lead` (test lead)" in _section(_build_report(run), "Confirmed defects")
+    assert "`test-lead` (test lead)" in _section(
+        _build_report(run), "Confirmed defects"
+    )
 
 
 def _make_buyer_a_baseline(run):
@@ -861,11 +1044,17 @@ def _make_buyer_a_baseline(run):
 
 def test_report_names_the_baseline_as_finder_for_a_session_with_no_persona(run):
     _make_buyer_a_baseline(run)
-    assert "`baseline-1-F1` (baseline)" in _section(_build_report(run), "Confirmed defects")
+    assert "`baseline-1-F1` (baseline)" in _section(
+        _build_report(run), "Confirmed defects"
+    )
 
 
-def test_defect_with_no_repro_is_labelled_confirmed_manually_and_counted_separately(run):
-    _add_defect(run, "D-02", "low", repro_not_possible="Timing-dependent race between two tabs.")
+def test_defect_with_no_repro_is_labelled_confirmed_manually_and_counted_separately(
+    run,
+):
+    _add_defect(
+        run, "D-02", "low", repro_not_possible="Timing-dependent race between two tabs."
+    )
     del run.run["defects"][1]["repro"]
     report = _build_report(run)
     assert "Confirmed defects: 2 (1 confirmed manually)" in _section(report, "Summary")
@@ -895,15 +1084,28 @@ REQUIREMENTS_ANALYSIS = {
     "requirements": [{"id": "R-001"}, {"id": "R-002"}],
     "questions": [{"id": "Q-01"}],
     "scenarios": [{"id": "S-001"}],
-    "gaps": [{"category": "data", "missing": "Address limit", "why_it_matters": "x", "basis": []}],
+    "gaps": [
+        {
+            "category": "data",
+            "missing": "Address limit",
+            "why_it_matters": "x",
+            "basis": [],
+        }
+    ],
 }
 
 
 def _make_requirements_run(run):
     """Turn the fixture into a valid requirements run: one quoted finding and one gap."""
     block = run.run["run"]
-    block.update(mode="requirements", target={"type": "requirement", "ref": "stories/checkout-story.docx"})
-    block["inputs"] = {"requirement_source": "inputs/source.md", "requirements_analysis": "inputs/analysis.json"}
+    block.update(
+        mode="requirements",
+        target={"type": "requirement", "ref": "stories/checkout-story.docx"},
+    )
+    block["inputs"] = {
+        "requirement_source": "inputs/source.md",
+        "requirements_analysis": "inputs/analysis.json",
+    }
     run.add_file("inputs/source.md", REQUIREMENT_SOURCE)
     run.add_file("inputs/analysis.json", json.dumps(REQUIREMENTS_ANALYSIS))
     run.sessions[BUYER]["findings"] = [
@@ -941,7 +1143,9 @@ def _make_requirements_run(run):
                 "locator": "Saved addresses ¶2",
                 "question": "Is there a maximum number of saved addresses?",
                 "suggested_scenarios": ["Save one more address than the limit"],
-                "suggested_acceptance_criteria": ["Given the limit is reached, saving another shows a message"],
+                "suggested_acceptance_criteria": [
+                    "Given the limit is reached, saving another shows a message"
+                ],
                 "r2t_refs": ["R-002", "Q-01"],
             },
             {
@@ -1014,7 +1218,10 @@ def test_unreadable_analysis_is_reported(run):
 
 
 def test_exploratory_mode_does_not_need_the_inputs(run):
-    assert run.run["run"]["inputs"] == {"requirements_analysis": None, "requirement_source": None}
+    assert run.run["run"]["inputs"] == {
+        "requirements_analysis": None,
+        "requirement_source": None,
+    }
     assert _errors(run) == []
 
 
@@ -1026,7 +1233,11 @@ def test_report_puts_questions_for_the_team_before_suggested_scenarios(run):
     section = _section(_build_report(run), "Requirements findings")
     questions = section.index("### Questions for the team")
     scenarios = section.index("### Suggested scenarios and acceptance criteria")
-    assert questions < section.index("Is there a maximum number of saved addresses?") < scenarios
+    assert (
+        questions
+        < section.index("Is there a maximum number of saved addresses?")
+        < scenarios
+    )
     for expected in [
         "Save one more address than the limit",
         "Given the limit is reached, saving another shows a message",
@@ -1052,13 +1263,19 @@ def test_report_shows_what_each_requirements_finding_rests_on(run):
         assert expected in section
 
 
-def test_requirements_report_has_no_defects_section_and_exploratory_has_no_requirements_section(run):
+def test_requirements_report_has_no_defects_section_and_exploratory_has_no_requirements_section(
+    run,
+):
     exploratory = _build_report(run)
     _make_requirements_run(run)
     requirements = _build_report(run)
     assert "## Requirements findings" not in exploratory
     assert "## Confirmed defects" not in requirements
-    assert requirements.index("## Summary") < requirements.index("## Requirements findings") < requirements.index("## Sessions")
+    assert (
+        requirements.index("## Summary")
+        < requirements.index("## Requirements findings")
+        < requirements.index("## Sessions")
+    )
 
 
 # --- Report: observations, unconfirmed and rejected findings ----------------
@@ -1088,8 +1305,13 @@ def _persona_group(section: str, persona: str) -> str:
 def test_report_groups_observations_by_persona(run):
     section = _section(_build_report(run), "Observations")
     group = _persona_group(section, "impatient-repeat-buyer")
-    for expected in ["O-01", "Order confirmation is easy to miss", "`/checkout/done`",
-                     "The confirmation appears below the fold", "A buyer in a hurry may order twice"]:
+    for expected in [
+        "O-01",
+        "Order confirmation is easy to miss",
+        "`/checkout/done`",
+        "The confirmation appears below the fold",
+        "A buyer in a hurry may order twice",
+    ]:
         assert expected in group
 
 
@@ -1109,26 +1331,44 @@ def test_observation_from_a_baseline_session_is_listed_under_baseline(run):
 def test_report_shows_what_was_tried_for_each_unconfirmed_finding(run):
     run.run["unconfirmed"][0]["notes"] = "May depend on stock levels."
     section = _section(_build_report(run), "Unconfirmed findings")
-    for expected in ["U-01", "Basket total wrong after removing an item", f"`{TESTER}-F1` (technical-tester)",
-                     "Repeated the steps three times; the total updated each time", "May depend on stock levels."]:
+    for expected in [
+        "U-01",
+        "Basket total wrong after removing an item",
+        f"`{TESTER}-F1` (technical-tester)",
+        "Repeated the steps three times; the total updated each time",
+        "May depend on stock levels.",
+    ]:
         assert expected in section
 
 
 def test_report_shows_the_reason_and_basis_for_each_rejected_finding(run):
-    run.run["rejected"][0]["basis"].append({"type": "quote", "text": "Full-price items only", "source": "/basket"})
+    run.run["rejected"][0]["basis"].append(
+        {"type": "quote", "text": "Full-price items only", "source": "/basket"}
+    )
     section = _section(_build_report(run), "Rejected findings")
-    for expected in ["X-01", "Discount code rejected", f"`{TESTER}-F2` (technical-tester)",
-                     "The code applies to full-price items only, as the page states.",
-                     "[evidence/test-lead/X-01.png](evidence/test-lead/X-01.png)",
-                     "```\nFull-price items only\n```", "`/basket`"]:
+    for expected in [
+        "X-01",
+        "Discount code rejected",
+        f"`{TESTER}-F2` (technical-tester)",
+        "The code applies to full-price items only, as the page states.",
+        "[evidence/test-lead/X-01.png](evidence/test-lead/X-01.png)",
+        "```\nFull-price items only\n```",
+        "`/basket`",
+    ]:
         assert expected in section
 
 
 def test_report_sections_follow_the_order_in_the_spec(run):
     report = _build_report(run)
     headings = [line for line in report.splitlines() if line.startswith("## ")]
-    assert headings == ["## Summary", "## Confirmed defects", "## Observations", "## Unconfirmed findings",
-                        "## Rejected findings", "## Sessions"]
+    assert headings == [
+        "## Summary",
+        "## Confirmed defects",
+        "## Observations",
+        "## Unconfirmed findings",
+        "## Rejected findings",
+        "## Sessions",
+    ]
 
 
 def test_report_marks_a_session_run_by_an_unvalidated_persona(run):
@@ -1165,7 +1405,10 @@ def test_defect_reproduced_first_time_with_no_notes_raises_a_warning(run):
 
 
 def test_defect_reproduced_first_time_with_notes_raises_no_warning(run):
-    run.run["defects"][0]["verification"] = {"attempts": 1, "notes": "Reproduced straight away in a clean profile."}
+    run.run["defects"][0]["verification"] = {
+        "attempts": 1,
+        "notes": "Reproduced straight away in a clean profile.",
+    }
     assert _warnings(run) == []
 
 
@@ -1188,7 +1431,9 @@ def test_session_with_an_unvalidated_persona_raises_a_warning(run):
 
 
 def test_blocked_session_that_found_nothing_raises_a_warning(run):
-    run.sessions[TESTER].update(findings=[], session={"id": TESTER, "stopped_because": "blocked"})
+    run.sessions[TESTER].update(
+        findings=[], session={"id": TESTER, "stopped_because": "blocked"}
+    )
     run.run["unconfirmed"] = []
     run.run["rejected"] = []
     assert _warned(run, f"sessions/{TESTER}.json:session.stopped_because")
@@ -1199,7 +1444,9 @@ def test_run_directory_with_no_gitignore_raises_a_warning(run):
     assert _warned(run, ".gitignore")
 
 
-def test_warnings_are_printed_listed_at_the_end_of_the_report_and_do_not_fail_the_build(run, capsys):
+def test_warnings_are_printed_listed_at_the_end_of_the_report_and_do_not_fail_the_build(
+    run, capsys
+):
     run.run["run"]["sessions"][1]["persona_validated"] = False
     run.write()
 
@@ -1208,7 +1455,9 @@ def test_warnings_are_printed_listed_at_the_end_of_the_report_and_do_not_fail_th
     assert "warning FC-9 run.sessions[1].persona_validated:" in capsys.readouterr().out
     report = run.report.read_text(encoding="utf-8")
     assert report.rindex("## ") == report.index("## Build warnings")
-    assert "FC-9 `run.sessions[1].persona_validated`" in _section(report, "Build warnings")
+    assert "FC-9 `run.sessions[1].persona_validated`" in _section(
+        report, "Build warnings"
+    )
 
 
 def test_report_has_no_warnings_section_when_there_are_none(run):
@@ -1223,31 +1472,43 @@ APPROVED_REPORT = Path(__file__).parent / "fixtures" / "report.md"
 def _make_complete_run(run):
     """Use every part of the report: a manual defect, a shared observation, a failed and an unvalidated session."""
     _add_defect(
-        run, "D-02", "low",
+        run,
+        "D-02",
+        "low",
         title="Footer link to delivery terms is broken",
         description="The delivery terms link in the checkout footer returns a not found page.",
         where="/checkout/done",
-        steps=["Place an order while the sale banner is showing", "Select Delivery terms in the footer"],
+        steps=[
+            "Place an order while the sale banner is showing",
+            "Select Delivery terms in the footer",
+        ],
         expected="The delivery terms page opens",
         actual="A not found page",
-        verification={"attempts": 3, "notes": "Seen twice in three tries, only with the banner."},
+        verification={
+            "attempts": 3,
+            "notes": "Seen twice in three tries, only with the banner.",
+        },
         repro_not_possible="The link only breaks while a sale banner is showing.",
     )
     del run.run["defects"][1]["repro"]
     _add_tester_observation(run)
     run.run["unconfirmed"][0]["notes"] = "May depend on stock levels."
-    run.run["rejected"][0]["basis"].append({"type": "quote", "text": "Full-price items only", "source": "/basket"})
+    run.run["rejected"][0]["basis"].append(
+        {"type": "quote", "text": "Full-price items only", "source": "/basket"}
+    )
     sessions = run.run["run"]["sessions"]
     sessions[1]["persona_validated"] = False
-    sessions.append({
-        "id": "keyboard-only-user-1",
-        "persona": "keyboard-only-user",
-        "charter": "Complete a purchase using only the keyboard.",
-        "time_box_minutes": 20,
-        "model": "claude-haiku-5-5",
-        "status": "failed",
-        "failure": "The browser could not be started.",
-    })
+    sessions.append(
+        {
+            "id": "keyboard-only-user-1",
+            "persona": "keyboard-only-user",
+            "charter": "Complete a purchase using only the keyboard.",
+            "time_box_minutes": 20,
+            "model": "claude-haiku-5-5",
+            "status": "failed",
+            "failure": "The browser could not be started.",
+        }
+    )
 
 
 def test_complete_run_renders_to_the_approved_report(run):
@@ -1284,12 +1545,16 @@ def _visible_markup(report: str) -> str:
             kept.append(line)
     text, out, i = "\n".join(kept), [], 0
     while i < len(text):
-        if text[i] == "\\" and i + 1 < len(text) and re.fullmatch(r"[!-/:-@\[-`{-~]", text[i + 1]):
+        if (
+            text[i] == "\\"
+            and i + 1 < len(text)
+            and re.fullmatch(r"[!-/:-@\[-`{-~]", text[i + 1])
+        ):
             i += 2
             continue
         if text[i] == "`":
             run = re.match(r"`+", text[i:]).group()
-            close = re.search(rf"(?<!`){run}(?!`)", text[i + len(run):])
+            close = re.search(rf"(?<!`){run}(?!`)", text[i + len(run) :])
             if close:
                 i += len(run) + close.end()
                 continue
@@ -1302,8 +1567,12 @@ def _assert_no_live_markup(report: str) -> None:
     visible = _visible_markup(report)
     links = re.findall(r"\[([^\]]*)\]\(([^)]*)\)", visible)
     for _, target in links:
-        assert ":" not in target and not target.startswith("/") and ".." not in target, target
-        assert re.fullmatch(r"[A-Za-z0-9_.~/%-]+", target), f"not percent-encoded: {target}"
+        assert (
+            ":" not in target and not target.startswith("/") and ".." not in target
+        ), target
+        assert re.fullmatch(r"[A-Za-z0-9_.~/%-]+", target), (
+            f"not percent-encoded: {target}"
+        )
     without_links = re.sub(r"\[([^\]]*)\]\(([^)]*)\)", "", visible)
     for markup in ["[", "]", "<", "://", "www.", "@"]:
         assert markup not in without_links, f"{markup!r} is live in: {without_links}"
@@ -1323,26 +1592,61 @@ def _make_hostile(run):
     for session in run.sessions.values():
         session.update(coverage=[HOSTILE], notes=HOSTILE)
     defect = run.run["defects"][0]
-    defect.update(title=HOSTILE, description=HOSTILE, where=HOSTILE, steps=[HOSTILE, HOSTILE],
-                  expected=HOSTILE, actual=HOSTILE)
-    defect["evidence"] = [{"type": "screenshot", "path": hostile_file},
-                          {"type": "quote", "text": HOSTILE, "source": HOSTILE}]
+    defect.update(
+        title=HOSTILE,
+        description=HOSTILE,
+        where=HOSTILE,
+        steps=[HOSTILE, HOSTILE],
+        expected=HOSTILE,
+        actual=HOSTILE,
+    )
+    defect["evidence"] = [
+        {"type": "screenshot", "path": hostile_file},
+        {"type": "quote", "text": HOSTILE, "source": HOSTILE},
+    ]
     defect["verification"]["notes"] = HOSTILE
-    defect["repro"] = {"kind": HOSTILE, "path": f"repro/{HOSTILE_NAME}", "run_log": f"repro/{HOSTILE_NAME}"}
+    defect["repro"] = {
+        "kind": HOSTILE,
+        "path": f"repro/{HOSTILE_NAME}",
+        "run_log": f"repro/{HOSTILE_NAME}",
+    }
     _add_defect(run, "D-02", "low", repro_not_possible=HOSTILE)
     del run.run["defects"][1]["repro"]
-    run.run["observations"][0].update(title=HOSTILE, where=HOSTILE, experienced=HOSTILE, why_it_matters=HOSTILE,
-                                      evidence=[{"type": "screenshot", "path": hostile_file}])
+    run.run["observations"][0].update(
+        title=HOSTILE,
+        where=HOSTILE,
+        experienced=HOSTILE,
+        why_it_matters=HOSTILE,
+        evidence=[{"type": "screenshot", "path": hostile_file}],
+    )
     run.run["unconfirmed"][0].update(title=HOSTILE, tried=[HOSTILE], notes=HOSTILE)
-    run.run["rejected"][0].update(title=HOSTILE, reason=HOSTILE,
-                                  basis=[{"type": "quote", "text": HOSTILE, "source": HOSTILE}])
+    run.run["rejected"][0].update(
+        title=HOSTILE,
+        reason=HOSTILE,
+        basis=[{"type": "quote", "text": HOSTILE, "source": HOSTILE}],
+    )
     _fail_tester_session(run)
     run.run["run"]["sessions"][1].update(status="completed")
-    run.run["unconfirmed"] = [{"id": "U-01", "title": HOSTILE, "found_by": [f"{TESTER}-F1", f"{TESTER}-F2"],
-                               "tried": [HOSTILE], "notes": HOSTILE}]
-    run.run["run"]["sessions"].append({"id": "keyboard-only-user-1", "persona": "keyboard-only-user",
-                                       "charter": HOSTILE, "time_box_minutes": 5, "model": HOSTILE,
-                                       "status": "failed", "failure": HOSTILE})
+    run.run["unconfirmed"] = [
+        {
+            "id": "U-01",
+            "title": HOSTILE,
+            "found_by": [f"{TESTER}-F1", f"{TESTER}-F2"],
+            "tried": [HOSTILE],
+            "notes": HOSTILE,
+        }
+    ]
+    run.run["run"]["sessions"].append(
+        {
+            "id": "keyboard-only-user-1",
+            "persona": "keyboard-only-user",
+            "charter": HOSTILE,
+            "time_box_minutes": 5,
+            "model": HOSTILE,
+            "status": "failed",
+            "failure": HOSTILE,
+        }
+    )
 
 
 def test_hostile_run_is_still_valid(run):
@@ -1358,13 +1662,19 @@ def test_hostile_text_renders_as_text_not_markup(run):
 def test_hostile_text_is_kept_visible(run):
     _make_hostile(run)
     report = _build_report(run)
-    assert "evil.example" in report and "alert(1)" in report and "Injected heading" in report
+    assert (
+        "evil.example" in report
+        and "alert(1)" in report
+        and "Injected heading" in report
+    )
 
 
 def test_quotes_and_actual_values_are_fenced_longer_than_any_backticks_inside(run):
     _make_hostile(run)
     report = _build_report(run)
-    assert "````\n" + HOSTILE + "\n````" in report  # HOSTILE holds a run of three backticks
+    assert (
+        "````\n" + HOSTILE + "\n````" in report
+    )  # HOSTILE holds a run of three backticks
 
 
 def test_target_urls_and_paths_are_shown_as_code(run):
@@ -1376,14 +1686,26 @@ def test_target_urls_and_paths_are_shown_as_code(run):
 def test_evidence_links_are_percent_encoded_and_their_text_escaped(run):
     _make_hostile(run)
     report = _build_report(run)
-    assert "(evidence/test-lead/a%5D%28https%3Aevil.example%29%20%60x%60%20%3Cb%3E%7C%21.png)" in report
+    assert (
+        "(evidence/test-lead/a%5D%28https%3Aevil.example%29%20%60x%60%20%3Cb%3E%7C%21.png)"
+        in report
+    )
 
 
 def test_hostile_requirements_run_renders_as_text_not_markup(run):
     findings = _make_requirements_run(run)
-    run.add_file("inputs/source.md", REQUIREMENT_SOURCE + f"[Saved `addresses` ¶4] {' '.join(HOSTILE.split())}\n")
-    findings[0].update(title=HOSTILE, quote=HOSTILE, locator="Saved `addresses` ¶4", question=HOSTILE,
-                       suggested_scenarios=[HOSTILE], suggested_acceptance_criteria=[HOSTILE])
+    run.add_file(
+        "inputs/source.md",
+        REQUIREMENT_SOURCE + f"[Saved `addresses` ¶4] {' '.join(HOSTILE.split())}\n",
+    )
+    findings[0].update(
+        title=HOSTILE,
+        quote=HOSTILE,
+        locator="Saved `addresses` ¶4",
+        question=HOSTILE,
+        suggested_scenarios=[HOSTILE],
+        suggested_acceptance_criteria=[HOSTILE],
+    )
     findings[1].update(missing=HOSTILE)
     _assert_no_live_markup(_build_report(run))
 
@@ -1396,8 +1718,13 @@ def test_plain_text_is_not_littered_with_escapes(run):
 
 @pytest.mark.parametrize(
     "unsafe",
-    ["- Title: [here](https://evil.example)", "- Title: <b>x</b>", "- Title: https://bare.example",
-     "1. # Injected heading", "- Escaped bracket, live link: \\[a](b) [c](https://evil.example)"],
+    [
+        "- Title: [here](https://evil.example)",
+        "- Title: <b>x</b>",
+        "- Title: https://bare.example",
+        "1. # Injected heading",
+        "- Escaped bracket, live link: \\[a](b) [c](https://evil.example)",
+    ],
 )
 def test_markup_checker_catches_unescaped_text(unsafe):
     with pytest.raises(AssertionError):
@@ -1407,7 +1734,9 @@ def test_markup_checker_catches_unescaped_text(unsafe):
 # --- Reference files stay in step with the script ----------------------------
 
 SKILLS = Path(__file__).resolve().parent.parent / "skills"
-SESSION_REFERENCE = SKILLS / "exploratory-session" / "references" / "session-findings.md"
+SESSION_REFERENCE = (
+    SKILLS / "exploratory-session" / "references" / "session-findings.md"
+)
 RUN_REFERENCE = SKILLS / "orchestrator" / "references" / "findings-schema.md"
 # Rules about a run file's own shape. The rest need session files, evidence or inputs on disk.
 SHAPE_RULES = {"FC-0", "FC-1", "FC-2", "FC-6", "FC-8"}
@@ -1415,7 +1744,9 @@ SHAPE_RULES = {"FC-0", "FC-1", "FC-2", "FC-6", "FC-8"}
 
 def _json_examples(reference: Path) -> list[object]:
     text = reference.read_text(encoding="utf-8")
-    return [json.loads(block) for block in re.findall(r"```json\n(.*?)\n```", text, re.S)]
+    return [
+        json.loads(block) for block in re.findall(r"```json\n(.*?)\n```", text, re.S)
+    ]
 
 
 def _as_session(example: dict) -> tuple[dict, str]:
@@ -1423,14 +1754,23 @@ def _as_session(example: dict) -> tuple[dict, str]:
     if "session" in example:
         return example, example["session"]["id"]
     session_id = re.sub(r"-F[0-9]+$", "", example["id"])
-    return {"session": {"id": session_id, "stopped_because": "time-box"}, "findings": [example]}, session_id
+    return {
+        "session": {"id": session_id, "stopped_because": "time-box"},
+        "findings": [example],
+    }, session_id
 
 
 def test_session_reference_has_an_example_of_each_kind_of_finding():
     examples = _json_examples(SESSION_REFERENCE)
-    kinds = [finding["kind"] for example in examples for finding in _as_session(example)[0]["findings"]]
+    kinds = [
+        finding["kind"]
+        for example in examples
+        for finding in _as_session(example)[0]["findings"]
+    ]
     assert set(kinds) == {"defect", "observation", "requirement-issue"}
-    assert any(e.get("gap") is True for e in examples) and any("quote" in e for e in examples)
+    assert any(e.get("gap") is True for e in examples) and any(
+        "quote" in e for e in examples
+    )
 
 
 @pytest.mark.parametrize("index", range(len(_json_examples(SESSION_REFERENCE))))
@@ -1448,8 +1788,10 @@ def test_run_reference_has_an_exploratory_and_a_requirements_example():
 def test_run_reference_examples_follow_the_shape_rules(index, tmp_path):
     example = _json_examples(RUN_REFERENCE)[index]
     shape_issues = [
-        i for i in fc.validate_run(example, tmp_path)
-        if i.rule in SHAPE_RULES and "not found" not in i.message  # inputs aren't on disk here
+        i
+        for i in fc.validate_run(example, tmp_path)
+        if i.rule in SHAPE_RULES
+        and "not found" not in i.message  # inputs aren't on disk here
     ]
     assert shape_issues == []
 
@@ -1463,8 +1805,19 @@ def test_run_reference_lists_every_rule():
 @pytest.mark.parametrize(
     "reference, values",
     [
-        (SESSION_REFERENCE, fc.STOPPED_BECAUSE | fc.FINDING_KINDS | fc.ISSUE_TYPES | fc.EVIDENCE_TYPES),
-        (RUN_REFERENCE, fc.MODES | fc.TARGET_TYPES | fc.SESSION_STATUSES | fc.SEVERITIES | fc.ISSUE_TYPES | fc.EVIDENCE_TYPES),
+        (
+            SESSION_REFERENCE,
+            fc.STOPPED_BECAUSE | fc.FINDING_KINDS | fc.ISSUE_TYPES | fc.EVIDENCE_TYPES,
+        ),
+        (
+            RUN_REFERENCE,
+            fc.MODES
+            | fc.TARGET_TYPES
+            | fc.SESSION_STATUSES
+            | fc.SEVERITIES
+            | fc.ISSUE_TYPES
+            | fc.EVIDENCE_TYPES,
+        ),
     ],
     ids=["session", "run"],
 )
@@ -1496,11 +1849,19 @@ def test_build_does_not_write_through_a_planted_temporary_file_symlink(run, tmp_
     [
         lambda r: r["observations"][0]["found_by"].append(["x"]),
         lambda r: r["run"]["sessions"][0].update(id=["x"]),
-        lambda r: r["observations"][0].update(evidence=[{"type": "quote", "text": "t", "source": "s", "path": 5}]),
-        lambda r: r["rejected"][0].update(basis=[{"type": "quote", "text": "t", "source": "s", "path": 5}]),
-        lambda r: r["defects"][0]["evidence"][0].update(path="evidence/test-lead/a\u0000b"),
+        lambda r: r["observations"][0].update(
+            evidence=[{"type": "quote", "text": "t", "source": "s", "path": 5}]
+        ),
+        lambda r: r["rejected"][0].update(
+            basis=[{"type": "quote", "text": "t", "source": "s", "path": 5}]
+        ),
+        lambda r: r["defects"][0]["evidence"][0].update(
+            path="evidence/test-lead/a\u0000b"
+        ),
         lambda r: r["defects"][0]["repro"].update(path="repro/\u0000"),
-        lambda r: r["defects"][0]["evidence"][0].update(path="evidence/test-lead/" + "a" * 300),
+        lambda r: r["defects"][0]["evidence"][0].update(
+            path="evidence/test-lead/" + "a" * 300
+        ),
     ],
 )
 def test_malformed_run_values_are_reported_not_raised(run, mutate):
@@ -1586,7 +1947,7 @@ def test_long_unbroken_text_renders_quickly(run):
 
 def _fuzz_cases():
     """Every field path in the valid run fixture, so each can be replaced with a wrong value."""
-    import conftest
+    from . import conftest
 
     paths = []
 
@@ -1604,7 +1965,11 @@ def _fuzz_cases():
     return paths
 
 
-@pytest.mark.parametrize("bad", [[], {}, None, 5, "\u0000", " "], ids=["list", "object", "null", "number", "nul", "blank"])
+@pytest.mark.parametrize(
+    "bad",
+    [[], {}, None, 5, "\u0000", " "],
+    ids=["list", "object", "null", "number", "nul", "blank"],
+)
 def test_any_field_replaced_with_a_wrong_value_never_raises(run, bad):
     import copy
 
@@ -1618,7 +1983,11 @@ def test_any_field_replaced_with_a_wrong_value_never_raises(run, bad):
         fc.build(run.path)  # Must return issues, never raise.
 
 
-@pytest.mark.parametrize("bad", [[], {}, None, 5, "\u0000", " "], ids=["list", "object", "null", "number", "nul", "blank"])
+@pytest.mark.parametrize(
+    "bad",
+    [[], {}, None, 5, "\u0000", " "],
+    ids=["list", "object", "null", "number", "nul", "blank"],
+)
 def test_any_session_field_replaced_with_a_wrong_value_never_raises(run, bad):
     import copy
 
@@ -1626,7 +1995,13 @@ def test_any_session_field_replaced_with_a_wrong_value_never_raises(run, bad):
     paths = []
 
     def walk(value, path):
-        items = value.items() if isinstance(value, dict) else enumerate(value) if isinstance(value, list) else []
+        items = (
+            value.items()
+            if isinstance(value, dict)
+            else enumerate(value)
+            if isinstance(value, list)
+            else []
+        )
         for key, item in items:
             paths.append(path + [key])
             walk(item, path + [key])
@@ -1638,7 +2013,9 @@ def test_any_session_field_replaced_with_a_wrong_value_never_raises(run, bad):
         for key in field_path[:-1]:
             target = target[key]
         target[field_path[-1]] = bad
-        (run.path / "sessions" / f"{BUYER}.json").write_text(json.dumps(broken), encoding="utf-8")
+        (run.path / "sessions" / f"{BUYER}.json").write_text(
+            json.dumps(broken), encoding="utf-8"
+        )
         fc.build(run.path)
         fc.check_session_file(run.path / "sessions" / f"{BUYER}.json")
 
@@ -1663,10 +2040,13 @@ def test_session_entry_with_no_persona_key_is_reported(run):
     assert _found(_issues(run), "FC-1", "run.sessions[0].persona")
 
 
-@pytest.mark.parametrize("path, mutate", [
-    ("defects[0].steps[0]", lambda r: r["defects"][0].update(steps=[" "])),
-    ("unconfirmed[0].tried[0]", lambda r: r["unconfirmed"][0].update(tried=[""])),
-])
+@pytest.mark.parametrize(
+    "path, mutate",
+    [
+        ("defects[0].steps[0]", lambda r: r["defects"][0].update(steps=[" "])),
+        ("unconfirmed[0].tried[0]", lambda r: r["unconfirmed"][0].update(tried=[""])),
+    ],
+)
 def test_blank_item_in_a_required_list_is_reported(run, path, mutate):
     mutate(run.run)
     assert _found(_issues(run), "FC-1", path)
@@ -1674,7 +2054,13 @@ def test_blank_item_in_a_required_list_is_reported(run, path, mutate):
 
 def test_quote_with_a_path_does_not_count_as_file_evidence_for_a_defect(run):
     run.run["defects"][0]["evidence"] = [
-        {"type": "quote", "text": "Old address", "source": "/orders/1", "path": "evidence/test-lead/D-01.png"}]
+        {
+            "type": "quote",
+            "text": "Old address",
+            "source": "/orders/1",
+            "path": "evidence/test-lead/D-01.png",
+        }
+    ]
     assert _found(_issues(run), "FC-6", "defects[0].evidence")
 
 
@@ -1684,6 +2070,7 @@ def test_quote_with_a_path_does_not_count_as_file_evidence_for_a_defect(run):
 def _in_thread(function, seconds=5):
     """Run function in a daemon thread. Returns its result, or fails the test if it hangs."""
     import threading
+
     result = []
     worker = threading.Thread(target=lambda: result.append(function()), daemon=True)
     worker.start()
@@ -1693,7 +2080,7 @@ def _in_thread(function, seconds=5):
 
 
 def test_huge_duration_is_rendered_not_raised(run):
-    run.run["run"]["sessions"][0]["duration_ms"] = 10 ** 400
+    run.run["run"]["sessions"][0]["duration_ms"] = 10**400
     run.write()
     assert fc.build(run.path) == [] and run.report.is_file()
 
@@ -1726,7 +2113,9 @@ def test_build_replaces_a_report_symlink_without_writing_through_it(run, tmp_pat
     run.report.symlink_to(victim)
     assert fc.build(run.path) == []
     assert victim.read_text(encoding="utf-8") == "keep me"
-    assert not run.report.is_symlink() and run.report.read_text(encoding="utf-8").startswith("# Test report")
+    assert not run.report.is_symlink() and run.report.read_text(
+        encoding="utf-8"
+    ).startswith("# Test report")
 
 
 def test_failed_build_removes_a_report_symlink_but_not_its_target(run, tmp_path):
@@ -1736,7 +2125,9 @@ def test_failed_build_removes_a_report_symlink_but_not_its_target(run, tmp_path)
     run.write()
     run.report.symlink_to(victim)
     assert any(issue.level == "error" for issue in fc.build(run.path))
-    assert victim.read_text(encoding="utf-8") == "keep me" and not run.report.is_symlink()
+    assert (
+        victim.read_text(encoding="utf-8") == "keep me" and not run.report.is_symlink()
+    )
 
 
 def test_report_permissions_follow_the_umask(run):
@@ -1750,8 +2141,11 @@ def test_report_permissions_follow_the_umask(run):
 
 
 @pytest.mark.parametrize("target", ["findings.json", f"sessions/{BUYER}.json"])
-def test_huge_integer_is_reported_even_without_pythons_digit_limit(run, target, capsys, monkeypatch):
+def test_huge_integer_is_reported_even_without_pythons_digit_limit(
+    run, target, capsys, monkeypatch
+):
     import sys
+
     if not hasattr(sys, "set_int_max_str_digits"):
         pytest.skip("Python 3.10 has no digit limit to turn off.")
     monkeypatch.setattr(sys, "set_int_max_str_digits", sys.set_int_max_str_digits)

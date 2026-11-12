@@ -241,6 +241,7 @@ The index of shipped personas, `docs/personas.md`, belongs to `starter-personas`
 @dataclass(frozen=True)
 class Persona:
     """A parsed persona file: the frontmatter fields the orchestrator uses, and the body's H2 sections."""
+
     name: str
     description: str
     targets: tuple[str, ...]
