@@ -1,6 +1,6 @@
 # Task List: change-scope (Testzilla)
 
-Plan: [plan.md](plan.md) · Spec: [SPEC-change-scope.md](../SPEC-change-scope.md)
+Plan: [plan.md](plan.md) · Spec: [SPEC-change-scope.md](../../SPEC-change-scope.md)
 
 ## Phase 1: Foundation
 
