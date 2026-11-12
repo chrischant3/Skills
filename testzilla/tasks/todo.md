@@ -2,7 +2,7 @@
 
 Plan: [plan.md](plan.md) · Specs: [SPEC-findings-contract.md](../SPEC-findings-contract.md), [SPEC-persona-template.md](../SPEC-persona-template.md)
 
-All paths are relative to `test-orchestrator/`. Every task follows test-driven development: write the failing tests named in its acceptance criteria first. Run tests with `python3 -m pytest tests/`.
+All paths are relative to `testzilla/`. Every task follows test-driven development: write the failing tests named in its acceptance criteria first. Run tests with `python3 -m pytest tests/`.
 
 ## Phase 1: findings-contract, validation
 

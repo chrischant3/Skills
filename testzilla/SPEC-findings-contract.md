@@ -265,7 +265,7 @@ python3 skills/orchestrator/scripts/findings.py build <run-dir>
 python3 -m pytest tests/test_findings.py
 ```
 
-Run from `test-orchestrator/`. Both commands print one line per issue, as `<level> <rule> <path>: <message>`, and exit non-zero if any issue is an error.
+Run from `testzilla/`. Both commands print one line per issue, as `<level> <rule> <path>: <message>`, and exit non-zero if any issue is an error.
 
 - `check-session` checks one session file on its own: it parses, has its required fields and allowed values, and its ids match its file name. The test lead runs it as each session returns; if it fails, the test lead records the session as `failed`. Session agents don't run the script.
 - `build` runs every rule on the run file and the completed sessions' files, then writes `report.md` to a temporary file and renames it into place, so a crash can't leave a partial report.

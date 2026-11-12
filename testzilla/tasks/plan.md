@@ -2,7 +2,7 @@
 
 Specs: [SPEC-findings-contract.md](../SPEC-findings-contract.md), [SPEC-persona-template.md](../SPEC-persona-template.md), [SPEC.md](../SPEC.md) · Map: [CAPABILITY-MAP.md](../CAPABILITY-MAP.md)
 
-Tasks are in [todo.md](todo.md). The repo root's `tasks/` folder holds a different plan (Testzilla's `change-scope`), so this plan lives in `test-orchestrator/tasks/`.
+Tasks are in [todo.md](todo.md).
 
 ## Overview
 
@@ -14,7 +14,7 @@ Build the two modules nothing else depends on and everything else needs: the fin
 - **Pure core, thin CLI.** Validation and rendering are pure functions that take data and return issues or text. The CLI does the file reading, writing and exit codes. Tests call the functions directly and use the CLI only for exit codes and files written.
 - **Fixtures are built in the tests.** Each test starts from one valid run (or persona) built by a helper in a temporary directory and breaks one thing, as `requirements-to-tests` does with its example analysis. Only the approved `report.md` and the template persona folder are files on disk.
 - **Tests first, one per rule.** The specs' rule ids (FC-0 to FC-9, PT-0 to PT-14) are the test list. The review cycles left the remaining contradictions to be found here, so a rule that can't be tested as written goes back to the spec before any code is written for it.
-- **Dependencies.** `findings.py` uses the standard library only. `personas.py` needs PyYAML. Tests need pytest. `test-orchestrator/requirements-dev.txt` lists both.
+- **Dependencies.** `findings.py` uses the standard library only. `personas.py` needs PyYAML. Tests need pytest. `testzilla/requirements-dev.txt` lists both.
 - **Riskiest assumption first.** The persona design relies on the host ignoring the `targets` field. Task 9 checks that before any linter code is written.
 
 ## Dependency Graph
@@ -93,7 +93,7 @@ The two tracks share nothing and can be built in either order, or in parallel.
 ## Open Questions
 
 - **CI.** This repo has no CI workflow, so tests run locally only. Adding one is outside these two specs. Should it be a task here, or wait until the plugin's own scaffolding is planned?
-- **Installing PyYAML for development.** Done for Task 10: `test-orchestrator/.venv`, git-ignored at the repo root. Run tests with `.venv/bin/python -m pytest tests/`.
+- **Installing PyYAML for development.** Done for Task 10: `testzilla/.venv`, git-ignored at the repo root. Run tests with `.venv/bin/python -m pytest tests/`.
 - **Should `check-session` also check a session's evidence paths (FC-5)?** Found by the Task 8 audit. Today a bad evidence path in a session file passes `check-session` and only fails `build`, and the test lead may not edit session files. `findings-schema.md` now says to record such a session as `failed`, which the contract already allows. Checking paths in `check-session` would catch it as each session returns. That changes what `check-session` accepts and one existing test, so it waits for the owner's decision.
 - **Handed over from the Task 8 audit**, for the specs that own them:
   - `orchestrator` and `exploratory-session`: the references state three behaviour rules that belong in those skills (PE-4): don't edit session files, the order of `check-session` and `build`, and writing only to the session's own paths. Move them, with reasons, when the skills are written, and use the references' load triggers word for word in the skills' pointers.

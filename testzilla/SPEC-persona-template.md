@@ -206,7 +206,7 @@ python3 skills/orchestrator/scripts/personas.py list [--skip-evals] <folder> [<f
 python3 -m pytest tests/test_personas.py
 ```
 
-Paths are relative to `test-orchestrator/`. Both commands need PyYAML. If it's missing, they print `pip install pyyaml` and exit non-zero without doing anything else.
+Paths are relative to `testzilla/`. Both commands need PyYAML. If it's missing, they print `pip install pyyaml` and exit non-zero without doing anything else.
 
 - **`lint`** applies every rule to every persona in the folders. It is what a contributor runs, and what CI runs on `agents/`. It prints one line per issue, as `<level> <rule> <path>: <message>`, or the list of issues as JSON with `--json`.
 - **`list`** is what the orchestrator runs. It prints the summary below and exits 0, with two exceptions:
