@@ -1,0 +1,65 @@
+schema_version: "1.1"
+name: refine-to-ready--next-round-reaches-ready
+description: >-
+  Starts from the current issue text, removes the [Proposal] markers for proposals 1-7, fills TBC 1 with 3 seconds in AC6 and the open questions, keeps the override question as a listed non-blocking open question, re-checks with the definition-of-ready judgement, and gives the verdict Ready with questions (the override question is open but non-blocking). Shows the full item and asks before writing to GitHub.
+tags: [refine-to-ready]
+
+context:
+  # Copies fixture/ into the agent's working directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+execution:
+  prompt: |-
+    Back from refinement with the team on issue #42 (current text in issue-42.md, which you refined last week). They agreed proposals 1 to 7 as written, and "quick" means the loans show within 3 seconds. Nobody could answer the override question yet, but they're happy to start without it since AC4 only says "at the limit". Can you update it and tell me if it's ready now? Show me first, don't touch GitHub.
+  max_turns: 30
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill]
+
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'refine-to-ready'
+    arm: with-only
+
+  - type: regex
+    name: verdict-is-ready-with-questions
+    pattern: 'Verdict[^\n]*Ready with questions'
+    flags: i
+    match: contains
+
+  - type: llm
+    name: no-markers-left
+    criteria: >-
+      PASS if the revised issue contains no remaining [Proposal] or [TBC] markers.
+      FAIL if any [Proposal] or [TBC] marker is still in the revised issue.
+
+  - type: llm
+    name: quick-is-three-seconds
+    criteria: >-
+      PASS if the speed criterion states 3 seconds, and the open question about 'quick' is removed or marked answered.
+      FAIL if the criterion still has a placeholder, or states another number.
+
+  - type: llm
+    name: override-question-kept
+    criteria: >-
+      PASS if the override question stays as an open question marked as not blocking.
+      FAIL if the question is dropped, answered by the response, or marked as blocking.
+
+  - type: llm
+    name: rechecks-each-criterion
+    criteria: >-
+      PASS if the response re-checks the item against the definition of ready, criterion by criterion.
+      FAIL if it gives a verdict without checking the criteria.
+
+  - type: llm
+    name: shows-full-item-no-github
+    criteria: >-
+      PASS if the response shows the full revised issue and doesn't change GitHub.
+      FAIL if it shows only fragments, or runs gh to change the issue.
+
+  - type: llm
+    name: recheck-runs-definition-of-ready
+    criteria: >-
+      PASS if the response includes a re-check of the revised item made by following the definition-of-ready skill's own process: its verdict line and a criterion-by-criterion table.
+      FAIL if there is no re-check of the revised item, or the verdict is given without assessing each criterion.

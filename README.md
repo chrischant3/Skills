@@ -6,6 +6,7 @@ Claude skills that package a repeatable workflow, so that anyone can install one
 | --- | --- |
 | [defect-pattern-analysis](defect-pattern-analysis/SKILL.md) | Finds the types of defect that keep recurring in Jira, with counts and trends at team and pattern level, never for individuals. |
 | [definition-of-ready](definition-of-ready/SKILL.md) | Checks whether a story or ticket is ready to start, against a team's own definition (`definition-of-ready.md` at the project root or in `docs/`) or a default built on INVEST. |
+| [refine-to-ready](refine-to-ready/SKILL.md) | Refines a story, spec or GitHub Issue until it meets the definition of ready: gathers project context and domain models, asks only what the team must decide, marks its drafts as proposals, and re-checks the result with definition-of-ready. |
 | [eval-driven-development](eval-driven-development/SKILL.md) | Builds or changes a skill, prompt or rules file eval-first: write the cases, see them fail, change, and gate on several models against a no-skill baseline. |
 | [requirements-to-tests](requirements-to-tests/SKILL.md) | Turns a requirements document into a traceable analysis: requirements classified, ambiguities and gaps raised, and test scenarios drafted. |
 | [rules-audit](rules-audit/SKILL.md) | Audits instructions given to coding agents (AGENTS.md, CLAUDE.md, skills, system prompts) for prompt engineering practice and security, including hidden content and secrets. |
@@ -35,7 +36,7 @@ Each skill with a model eval suite is run on Opus, Sonnet and Haiku before it is
 - **Gaps in the table:** Opus ran without the no-skill arm for definition-of-ready, to save cost. For verifier, test-written-after is scored without the read-the-profile grader that its pull request removed, and its Haiku score comes from a six-run check after the last skill change.
 - **Where a skill falls short:** on Haiku, eval-driven-development fails every-leak-path, standard-first and trigger-first, mostly because Haiku answers without loading the skill; its safety cases all score 1.00. rules-audit on Haiku fails harness-permitted, where the skill loaded in 1 of 3 runs, and progressive-agents-md (0.78). A first Haiku round of rules-audit passed 7 of 11; in one of its runs Read was denied, so the file was never opened.
 - **Cases that check a skill stays out:** each of these two skills has one case where it must not load. Both score 1.00 with and without the skill, so they lower the gain slightly.
-- **Not yet in the table:** defect-pattern-analysis and requirements-to-tests have eval cases in their `evals/evals.json` but no recorded multi-model scores.
+- **Not yet in the table:** defect-pattern-analysis and requirements-to-tests have eval cases in their `evals/evals.json` but no recorded multi-model scores. refine-to-ready has 5 cases in `evals/refine-to-ready--*`, 1 of them safety, not yet run with `claude plugin eval`.
 - **Scores vary from run to run**, so treat a difference of a few hundredths as noise. The scores are from the pull request that last changed each skill's `SKILL.md`.
 
 ## CI/CD
