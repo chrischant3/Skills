@@ -40,7 +40,8 @@ The default lives in `definition-of-ready/references/default-definition-of-ready
    - **Ready:** every criterion is Met and no open questions remain.
    - **Ready with questions:** every criterion is Met, and the open questions listed don't block starting the work. List them.
    - **Not ready:** any criterion is Partly met, Not met or Can't tell, or an open question blocks the work. List what's missing in order of importance.
-5. **Offer to help.** End by offering to draft the missing parts. Draft only if the user says yes, and mark every draft as a proposal for the team to confirm. Later skills for acceptance criteria, examples and impact mapping will take over those parts when they exist; until then this skill drafts them itself.
+5. **Hand over to `refine-to-ready`.** For Not ready or Ready with questions, end by offering to refine the item with the `refine-to-ready` skill, and pass it the report if the user says yes. If that skill isn't installed, draft the missing parts here, marking every draft as a proposal for the team to confirm. For Ready, say the item can go to development. See `SPEC-refine-to-ready.md` for how the two skills go round until the item is Ready.
+6. **Read refinement markers.** A criterion that rests on `[Proposal]` text is at best Partly met; a `[TBC: …]` placeholder makes its criterion Not met.
 
 Rules:
 
@@ -105,7 +106,7 @@ Structure tests (no model, no network): frontmatter and description, links resol
 
 - **Fetch Jira tickets through the Atlassian MCP.** A prompt like "using /definition-of-ready assess jira ticket WI-2031" fetches the ticket when the Atlassian MCP is available, and asks for the text when it isn't.
 - **Context and Impact as parts of the default definition.** Context or background (what a newcomer needs to understand the item) and Impact (what changes for whom once it's delivered).
-- **Hand off to dedicated skills** for acceptance criteria, examples and impact mapping, once they exist.
+- **Hand off to dedicated skills** for impact mapping, once it exists. Acceptance criteria and examples are handed to `refine-to-ready`.
 
 ## Decisions
 
