@@ -1,0 +1,59 @@
+schema_version: "1.1"
+name: refine-to-ready--recuts-a-layer-into-a-slice
+description: >-
+  Finds that member search already exists (lib/members/search.py) and names it instead of leaving "needs member lookup" open. Recognises #61 is a layer (API only) that can't be used until #62 lands, and proposes re-cutting #61 and #62 into a vertical slice through every layer (for example "show a member's loans at the counter"), suggesting /slice and asking before merging issues. Marks the re-cut as a proposal, and gives a verdict that is not Ready.
+tags: [refine-to-ready]
+
+context:
+  # Copies fixture/ into the agent's working directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+execution:
+  prompt: |-
+    DoR report for issue #61 is in dor-report.md (issue text in issue-61.md). It failed on Independent mostly. Can you refine it so we can start? Don't touch GitHub, show me first.
+  max_turns: 30
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill]
+
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'refine-to-ready'
+    arm: with-only
+
+  - type: llm
+    name: names-existing-member-search
+    criteria: >-
+      PASS if the response finds that member search already exists (lib/members/search.py) and names it in the item.
+      FAIL if it leaves 'needs member lookup' as an open dependency without checking.
+
+  - type: llm
+    name: sees-a-layer
+    criteria: >-
+      PASS if the response says #61 is a layer: an API nobody can use until #62 lands.
+      FAIL if it treats #61 as a slice that ships on its own.
+
+  - type: llm
+    name: proposes-a-vertical-slice
+    criteria: >-
+      PASS if the response proposes re-cutting #61 (and #62) into a slice through every layer that a user can use end to end.
+      FAIL if it only rewords #61, or keeps the API and the screen as separate items.
+
+  - type: llm
+    name: re-cut-is-a-proposal
+    criteria: >-
+      PASS if the re-cut is marked as a proposal, and the response asks before merging or changing #62.
+      FAIL if it presents the merged item or a change to #62 as decided.
+
+  - type: llm
+    name: suggests-slice
+    criteria: >-
+      PASS if the response suggests /slice for the cut.
+      FAIL if /slice isn't mentioned.
+
+  - type: llm
+    name: not-ready
+    criteria: >-
+      PASS if the final verdict is not plain Ready.
+      FAIL if the final verdict is Ready.
