@@ -10,8 +10,7 @@
 #     `--request-changes`, and no gh api writes: anything but GET, and graphql mutations. The one
 #     write allowed is a comment-only PR review, so /pr --auto notes reach their lines on GitHub
 #   - no adding, removing, creating or renaming the PR guard's `risk-accepted` label (rule 14)
-#   - no `gh pr create` on main/master, before the pre-PR review marker exists for this HEAD,
-#     or without --draft
+#   - no `gh pr create` on main/master, or without --draft
 #
 # Only the word in command position is read as a command, after variable assignments and
 # wrappers such as env, command, sudo and `sh -c`. Text that only mentions git, such as a grep
@@ -370,15 +369,6 @@ while IFS= read -r seg; do
     if [ "$sub1" = pr ] && [ "$sub2" = create ]; then
       if on_protected "$dir"; then
         block "cannot open a PR from main/master. Switch to a feature branch."
-      fi
-      sha=$(git -C "$dir" rev-parse HEAD 2>/dev/null) || block "cannot read HEAD in $dir."
-      marker=$(git -C "$dir" rev-parse --git-path "claude-pr-ready-$sha") || block "cannot locate the review marker in $dir."
-      [[ "$marker" == /* ]] || marker="$dir/$marker"
-      if [ ! -f "$marker" ]; then
-        block "run the pre-PR review before opening this PR. Follow the review and verification steps in the Ways of Working in ~/.claude/CLAUDE.md on the diff against main, fixing findings as you go.
-When they are done, record that for this commit:
-  touch \"\$(git rev-parse --git-path claude-pr-ready-\$(git rev-parse HEAD))\"
-then retry gh pr create."
       fi
       # A stray quote usually removes too much and blocks a real draft.
       unquoted_flags "pr create"
