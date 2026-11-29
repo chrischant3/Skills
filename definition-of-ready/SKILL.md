@@ -2,13 +2,17 @@
 name: definition-of-ready
 description: >-
   Checks whether a work item (a user story, requirement, spec, ticket or
-  task) is ready for a team to start, against a definition of ready: the
-  team's own if the project has one, otherwise a default built on INVEST.
-  Use when someone asks whether a story or ticket is ready, ready for the
-  sprint or for planning, good enough to start on, or asks to check a work
-  item against a definition of ready, including by a ticket key. Not for
-  estimating effort, or for writing a work item from scratch. To fix the
-  gaps it finds, hand over to refine-to-ready.
+  task) is ready for a team to start, and reports what's missing, against
+  the team's own definition of ready if the project has one (it reads it
+  from the repo), otherwise a default built on INVEST. Use when someone
+  asks whether a story or ticket is ready, ready for the sprint or for
+  planning, or good enough to start on, asks which of several tickets the
+  team can start, asks to check work items against a definition of ready
+  or INVEST, or asks for a DoR check by ticket key. It judges and doesn't
+  edit: when someone asks to make an item ready, or to fix, refine,
+  rewrite or split it, use refine-to-ready instead, even if they quote an
+  earlier readiness check. Not for estimating effort, or for writing a
+  work item from scratch.
 ---
 
 # Definition of Ready
