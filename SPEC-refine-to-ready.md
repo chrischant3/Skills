@@ -19,17 +19,17 @@ Neither does the other's job. `definition-of-ready` owns the rules for judging, 
 
 ### The contract between the two skills
 
-`refine-to-ready` relies on exact wording in `definition-of-ready`, and the reverse. The contract tests at the end of `refine-to-ready/tests/test_refine_to_ready_structure.py` check each phrase below, so rewording one in only one skill fails the suite. Before rewording any of them, change both skills together.
+`refine-to-ready` relies on exact wording in `definition-of-ready`, and the reverse. The contract tests at the end of `refine-to-ready/tests/test_refine_to_ready_structure.py` check each phrase below, and only these, so rewording one in only one skill fails the suite. Before rewording any of them, change both skills together.
 
 | File | Phrase | Why the other skill needs it |
 |---|---|---|
 | `definition-of-ready/SKILL.md` | "use the `refine-to-ready` skill and pass it this report", `/refine-to-ready` | The hand-off to this skill, and the offer in the report |
 | `definition-of-ready/SKILL.md` | `[Proposal]` with **Partly met**, `[TBC: …]` with **Not met** | How the re-check reads this skill's markers |
-| `definition-of-ready/references/assessing-criteria.md` | "tests added" | Both skills treat a promise of tests as not enough |
+| `definition-of-ready/references/assessing-criteria.md` | `"tests added"`, quotes included | Both skills treat a promise of tests as not enough |
 | `definition-of-ready/references/assessing-criteria.md`, Independent | "vertical slice", "a layer, not a slice", "end to end", "ship together", "already exists" | The rules this skill's Independent fixes answer |
-| `refine-to-ready/SKILL.md`, step 6 | "Run the `definition-of-ready` skill on the revised item", "installed but not run is a skipped step" | The re-check is done by `definition-of-ready`, not re-implemented |
+| `refine-to-ready/SKILL.md`, step 6 | "Run the `definition-of-ready` skill on the revised item" | The re-check is done by `definition-of-ready`, not re-implemented |
 | `refine-to-ready/SKILL.md`, step 5 | "Verification lists evidence, not a promise" | Matches the "tests added" rule |
-| `refine-to-ready/references/revised-item.md`, Fixing Independent | The five moves, in order | Answers the Independent rules, cheapest first |
+| `refine-to-ready/references/revised-item.md`, Fixing Independent, and its `#fixing-independent` link in step 3 | The five moves, in order | Answers the Independent rules, cheapest first |
 
 ## Behaviour
 

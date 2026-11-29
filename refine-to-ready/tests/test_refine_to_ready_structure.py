@@ -189,6 +189,27 @@ def test_verification_asks_for_evidence_not_a_promise():
         assert kind.lower() in guide[1].lower(), kind
 
 
+def test_there_is_a_next_round_for_the_teams_answers():
+    nxt = step(9)
+    assert "latest revised item" in nxt and "Re-check" in nxt
+    assert "**Ready**" in nxt
+
+
+def test_neighbouring_skills_are_suggested_not_run():
+    fit = section("Overview")
+    assert "`/slice`" in fit and "`/domain-model`" in fit
+    assert "Don't run them unasked" in fit
+
+
+def test_the_output_has_a_recheck_section_and_no_easy_fallback():
+    # The output template holds its own ## headings, so take everything up to the next section.
+    output = SKILL[
+        SKILL.index("## The Output") : SKILL.index("## Common Rationalisations")
+    ]
+    assert "## Re-check (definition-of-ready" in output
+    assert "installed but not run is a skipped step" in step(6)
+
+
 # --- The contract with definition-of-ready -------------------------------------------
 # The two skills form one loop: definition-of-ready judges, refine-to-ready fixes. These
 # tests read both skills, so a change to either side that breaks the hand-off fails here.
@@ -244,25 +265,6 @@ def test_the_recheck_is_done_by_definition_of_ready_not_reimplemented():
 def test_both_skills_agree_vague_verification_is_not_enough():
     expect('"tests added"', DOR_ASSESSING, DOR_ASSESSING_FILE)
     expect("Verification lists evidence, not a promise", step(5), SKILL_FILE)
-
-
-def test_there_is_a_next_round_for_the_teams_answers():
-    for phrase in ["latest revised item", "Re-check", "**Ready**"]:
-        expect(phrase, step(9), SKILL_FILE)
-
-
-def test_neighbouring_skills_are_suggested_not_run():
-    for phrase in ["`/slice`", "`/domain-model`", "Don't run them unasked"]:
-        expect(phrase, section("Overview"), SKILL_FILE)
-
-
-def test_the_output_has_a_recheck_section_and_no_easy_fallback():
-    # The output template holds its own ## headings, so take everything up to the next section.
-    output = SKILL[
-        SKILL.index("## The Output") : SKILL.index("## Common Rationalisations")
-    ]
-    expect("## Re-check (definition-of-ready", output, SKILL_FILE)
-    expect("installed but not run is a skipped step", step(6), SKILL_FILE)
 
 
 def test_independent_is_judged_by_vertical_slicing_in_definition_of_ready():
