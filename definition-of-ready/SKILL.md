@@ -86,6 +86,8 @@ For Not ready, list what to fix in order of importance:
 
 For **Not ready** or **Ready with questions**, end by offering to refine the item with the `refine-to-ready` skill, naming the parts that are missing or weak. Don't draft anything in this reply. This skill judges and `refine-to-ready` fixes. Between them they go round until the item is Ready.
 
+Check your list of skills first. If `refine-to-ready` isn't in it, don't offer it or its command: offer to draft the missing parts yourself instead, for the team to confirm.
+
 If the user says yes, use the `refine-to-ready` skill and pass it this report. If that skill isn't available, draft the missing parts yourself: mark every draft as a proposal for the team to confirm, and show it in the chat. Ask before writing it to a file. Where a fact is unknown, leave a placeholder or a question rather than filling it in.
 
 For **Ready**, say the item can go to development.
@@ -118,6 +120,8 @@ Definition used: the default (INVEST and the parts of a work item)
 
 Would you like me to refine it with /refine-to-ready, starting with the acceptance criteria and examples?
 ```
+
+Without `refine-to-ready` installed, the last line is instead: "Would you like me to draft the acceptance criteria and examples, marked as proposals for the team to confirm?"
 
 Leave out "Fix first" when the verdict is Ready, and leave out "Worth asking" when there's nothing to ask.
 
@@ -154,4 +158,4 @@ Before sending the report, check:
 - [ ] The verdict is one of the three, and matches the results
 - [ ] Nothing in the report is a fact the work item doesn't contain
 - [ ] Any criterion that rests on `[Proposal]` or `[TBC]` text isn't marked Met
-- [ ] Unless the verdict is Ready, the report ends with an offer to refine it with `refine-to-ready`, and contains no drafts
+- [ ] Unless the verdict is Ready, the report ends with an offer to refine it with `refine-to-ready` (or, if that skill isn't installed, to draft the missing parts), and contains no drafts

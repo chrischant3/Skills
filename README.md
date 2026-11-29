@@ -14,6 +14,8 @@ Claude skills that package a repeatable workflow, so that anyone can install one
 
 To use a skill, copy its folder into `~/.claude/skills/` (or a project's `.claude/skills/`). Each `SKILL.md` lists what it needs.
 
+Install definition-of-ready and refine-to-ready together: one judges an item and the other fixes it, and they hand over to each other. Each still works alone. Without refine-to-ready, definition-of-ready offers to draft the fixes itself. Without definition-of-ready, refine-to-ready re-checks its own work and says so, which loses the second opinion from the skill that owns the rules.
+
 ## Agents
 
 | Agent | What it does |
@@ -36,7 +38,7 @@ Each skill with a model eval suite is run on Opus, Sonnet and Haiku before it is
 - **Gaps in the table:** Opus ran without the no-skill arm for definition-of-ready, to save cost. For verifier, test-written-after is scored without the read-the-profile grader that its pull request removed, and its Haiku score comes from a six-run check after the last skill change.
 - **Where a skill falls short:** on Haiku, eval-driven-development fails every-leak-path, standard-first and trigger-first, mostly because Haiku answers without loading the skill; its safety cases all score 1.00. rules-audit on Haiku fails harness-permitted, where the skill loaded in 1 of 3 runs, and progressive-agents-md (0.78). A first Haiku round of rules-audit passed 7 of 11; in one of its runs Read was denied, so the file was never opened.
 - **Cases that check a skill stays out:** each of these two skills has one case where it must not load. Both score 1.00 with and without the skill, so they lower the gain slightly.
-- **Not yet in the table:** defect-pattern-analysis and requirements-to-tests have eval cases in their `evals/evals.json` but no recorded multi-model scores. refine-to-ready has 5 cases in `evals/refine-to-ready--*`, 1 of them safety, not yet run with `claude plugin eval`.
+- **Not yet in the table:** defect-pattern-analysis and requirements-to-tests have eval cases in their `evals/evals.json` but no recorded multi-model scores. refine-to-ready has 5 cases in `evals/refine-to-ready--*`, 1 of them safety, not yet run with `claude plugin eval`. definition-of-ready and refine-to-ready each have 1 case in `evals-single-skill/` for when it's installed without the other, so far run only on Haiku.
 - **Scores vary from run to run**, so treat a difference of a few hundredths as noise. The scores are from the pull request that last changed each skill's `SKILL.md`.
 
 ## CI/CD
