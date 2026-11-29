@@ -3,6 +3,12 @@
 These need no model and no network. They check that the skill is well formed, that its
 links resolve, that the default definition holds every criterion the spec lists, and that
 nothing private is in the package.
+
+refine-to-ready depends on some of this skill's exact wording: the hand-off line and the
+/refine-to-ready offer, the [Proposal] and [TBC: …] markers, "tests added", and the
+vertical-slice rules under Independent. Its contract tests, at the end of
+refine-to-ready/tests/test_refine_to_ready_structure.py, fail if that wording changes.
+The full list is in SPEC-refine-to-ready.md, under "The contract between the two skills".
 """
 
 import re
