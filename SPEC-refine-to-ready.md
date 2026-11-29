@@ -17,6 +17,20 @@ Users are software engineers, testers, product owners and delivery leads prepari
 
 Neither does the other's job. `definition-of-ready` owns the rules for judging, including how to read this skill's markers. `refine-to-ready` owns the ways to fix each gap.
 
+### The contract between the two skills
+
+`refine-to-ready` relies on exact wording in `definition-of-ready`, and the reverse. The contract tests at the end of `refine-to-ready/tests/test_refine_to_ready_structure.py` check each phrase below, so rewording one in only one skill fails the suite. Before rewording any of them, change both skills together.
+
+| File | Phrase | Why the other skill needs it |
+|---|---|---|
+| `definition-of-ready/SKILL.md` | "use the `refine-to-ready` skill and pass it this report", `/refine-to-ready` | The hand-off to this skill, and the offer in the report |
+| `definition-of-ready/SKILL.md` | `[Proposal]` with **Partly met**, `[TBC: …]` with **Not met** | How the re-check reads this skill's markers |
+| `definition-of-ready/references/assessing-criteria.md` | "tests added" | Both skills treat a promise of tests as not enough |
+| `definition-of-ready/references/assessing-criteria.md`, Independent | "vertical slice", "a layer, not a slice", "end to end", "ship together", "already exists" | The rules this skill's Independent fixes answer |
+| `refine-to-ready/SKILL.md`, step 6 | "Run the `definition-of-ready` skill on the revised item", "installed but not run is a skipped step" | The re-check is done by `definition-of-ready`, not re-implemented |
+| `refine-to-ready/SKILL.md`, step 5 | "Verification lists evidence, not a promise" | Matches the "tests added" rule |
+| `refine-to-ready/references/revised-item.md`, Fixing Independent | The five moves, in order | Answers the Independent rules, cheapest first |
+
 ## Behaviour
 
 1. **Get the work item and the report.** The item is pasted text, a file, or a GitHub Issue read with `gh issue view`. The report comes from earlier in the conversation, is pasted, or is in a file. With no report, run `definition-of-ready` first. Keep the original text exactly as it was.

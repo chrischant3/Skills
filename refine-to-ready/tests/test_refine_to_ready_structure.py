@@ -192,43 +192,68 @@ def test_verification_asks_for_evidence_not_a_promise():
 # --- The contract with definition-of-ready -------------------------------------------
 # The two skills form one loop: definition-of-ready judges, refine-to-ready fixes. These
 # tests read both skills, so a change to either side that breaks the hand-off fails here.
+# The phrases are listed in SPEC-refine-to-ready.md, under "The contract between the two
+# skills". Every check goes through expect(), so a failure says what broke and how to fix it.
 
 DOR_DIR = SKILL_DIR.parent / "definition-of-ready"
 DOR = (DOR_DIR / "SKILL.md").read_text(encoding="utf-8")
 DOR_ASSESSING = (DOR_DIR / "references/assessing-criteria.md").read_text(
     encoding="utf-8"
 )
+DOR_FILE = "definition-of-ready/SKILL.md"
+DOR_ASSESSING_FILE = "definition-of-ready/references/assessing-criteria.md"
+SKILL_FILE = "refine-to-ready/SKILL.md"
+REVISED_FILE = "refine-to-ready/references/revised-item.md"
+
+
+def broken_contract(source: str, what: str) -> str:
+    return (
+        f"{source}: {what}. The hand-off between definition-of-ready and "
+        "refine-to-ready depends on this wording, so refine-to-ready breaks without it. "
+        "Update both skills together, or change the phrase in both places and in this "
+        "test. The contract is listed in SPEC-refine-to-ready.md."
+    )
+
+
+def expect(phrase: str, text: str, source: str) -> None:
+    assert phrase in text, broken_contract(source, f"expected the phrase {phrase!r}")
+
+
+def contract_section(pattern: str, text: str, source: str) -> str:
+    match = re.search(pattern, text, re.M | re.S)
+    assert match, broken_contract(source, f"expected a section matching {pattern!r}")
+    return match[1]
 
 
 def test_definition_of_ready_hands_over_to_this_skill():
-    assert "use the `refine-to-ready` skill and pass it this report" in DOR
-    assert "/refine-to-ready" in DOR  # the offer in its report template
+    expect("use the `refine-to-ready` skill and pass it this report", DOR, DOR_FILE)
+    expect("/refine-to-ready", DOR, DOR_FILE)  # the offer in its report template
 
 
 def test_definition_of_ready_reads_this_skills_markers():
-    assert "`[Proposal]`" in DOR and "**Partly met**" in DOR
-    assert "`[TBC: …]`" in DOR and "**Not met**" in DOR
+    for phrase in ["`[Proposal]`", "**Partly met**", "`[TBC: …]`", "**Not met**"]:
+        expect(phrase, DOR, DOR_FILE)
 
 
 def test_the_recheck_is_done_by_definition_of_ready_not_reimplemented():
-    assert "Run the `definition-of-ready` skill on the revised item" in step(6)
+    expect(
+        "Run the `definition-of-ready` skill on the revised item", step(6), SKILL_FILE
+    )
 
 
 def test_both_skills_agree_vague_verification_is_not_enough():
-    assert '"tests added"' in DOR_ASSESSING
-    assert "Verification lists evidence, not a promise" in step(5)
+    expect('"tests added"', DOR_ASSESSING, DOR_ASSESSING_FILE)
+    expect("Verification lists evidence, not a promise", step(5), SKILL_FILE)
 
 
 def test_there_is_a_next_round_for_the_teams_answers():
-    nxt = step(9)
-    assert "latest revised item" in nxt and "Re-check" in nxt
-    assert "**Ready**" in nxt
+    for phrase in ["latest revised item", "Re-check", "**Ready**"]:
+        expect(phrase, step(9), SKILL_FILE)
 
 
 def test_neighbouring_skills_are_suggested_not_run():
-    fit = section("Overview")
-    assert "`/slice`" in fit and "`/domain-model`" in fit
-    assert "Don't run them unasked" in fit
+    for phrase in ["`/slice`", "`/domain-model`", "Don't run them unasked"]:
+        expect(phrase, section("Overview"), SKILL_FILE)
 
 
 def test_the_output_has_a_recheck_section_and_no_easy_fallback():
@@ -236,12 +261,14 @@ def test_the_output_has_a_recheck_section_and_no_easy_fallback():
     output = SKILL[
         SKILL.index("## The Output") : SKILL.index("## Common Rationalisations")
     ]
-    assert "## Re-check (definition-of-ready" in output
-    assert "installed but not run is a skipped step" in step(6)
+    expect("## Re-check (definition-of-ready", output, SKILL_FILE)
+    expect("installed but not run is a skipped step", step(6), SKILL_FILE)
 
 
 def test_independent_is_judged_by_vertical_slicing_in_definition_of_ready():
-    guide = re.search(r"^## Independent\n(.*?)(?=^## )", DOR_ASSESSING, re.M | re.S)[1]
+    guide = contract_section(
+        r"^## Independent\n(.*?)(?=^## )", DOR_ASSESSING, DOR_ASSESSING_FILE
+    )
     for rule in [
         "vertical slice",
         "a layer, not a slice",
@@ -249,14 +276,14 @@ def test_independent_is_judged_by_vertical_slicing_in_definition_of_ready():
         "ship together",
         "already exists",
     ]:
-        assert rule in guide, rule
+        expect(rule, guide, DOR_ASSESSING_FILE)
 
 
 def test_refine_fixes_independent_with_ordered_moves_cheapest_first():
-    assert "#fixing-independent" in step(3)
-    fixing = re.search(r"^## Fixing Independent\n(.*?)(?=^## )", REVISED, re.M | re.S)[
-        1
-    ]
+    expect("#fixing-independent", step(3), SKILL_FILE)
+    fixing = contract_section(
+        r"^## Fixing Independent\n(.*?)(?=^## )", REVISED, REVISED_FILE
+    )
     moves = [
         "already exists",
         "genuinely missing",
@@ -264,5 +291,9 @@ def test_refine_fixes_independent_with_ordered_moves_cheapest_first():
         "Change the axis",
         "Keep the guardrails",
     ]
+    for move in moves:
+        expect(move, fixing, REVISED_FILE)
     positions = [fixing.index(m) for m in moves]
-    assert positions == sorted(positions)
+    assert positions == sorted(positions), broken_contract(
+        REVISED_FILE, f"expected the Fixing Independent moves in this order: {moves}"
+    )
