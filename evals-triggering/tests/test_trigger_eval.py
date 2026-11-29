@@ -184,3 +184,51 @@ def test_an_unreadable_description_names_the_skill(tmp_path, monkeypatch):
     monkeypatch.setattr(te, "ROOT", tmp_path)
     with pytest.raises(ValueError, match="some-skill.*description: >-"):
         te.current_descriptions(["some-skill"])
+
+
+def run_main(monkeypatch, tmp_path, argv, write_result):
+    """Run main() with a stand-in for claude plugin eval."""
+
+    def fake_eval(command, **_):
+        if write_result:
+            names = list(te.labels(te.load_sets(SKILLS)))[:20]  # 4 prompts unfinished
+            passes = {n: dict.fromkeys(SKILLS, [True]) for n in names}
+            Path(command[command.index("--json") + 1]).write_text(
+                json.dumps({**fake_result(passes), "costUsd": 0.01})
+            )
+        return type("Done", (), {"returncode": 0 if write_result else 1})()
+
+    monkeypatch.setattr(te.subprocess, "run", fake_eval)
+    monkeypatch.setattr(te.tempfile, "mkdtemp", lambda prefix: str(tmp_path))
+    monkeypatch.setattr(te.sys, "argv", ["trigger_eval.py", *argv])
+    te.main()
+
+
+def test_a_run_reports_scores_and_the_prompts_it_did_not_finish(
+    monkeypatch, tmp_path, capsys
+):
+    out = tmp_path / "report.json"
+    run_main(monkeypatch, tmp_path, ["--out", str(out)], write_result=True)
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["missing"] == ["q20", "q21", "q22", "q23"]
+    assert set(printed["scores"]) == set(SKILLS)
+    report = json.loads(out.read_text())
+    assert report["descriptions"] == te.current_descriptions(SKILLS)
+    assert report["work_dir"] == str(tmp_path)
+
+
+def test_candidates_replace_only_the_skills_they_name(monkeypatch, tmp_path):
+    candidates = tmp_path / "candidates.json"
+    candidates.write_text(json.dumps({"refine-to-ready": "Fixes it."}))
+    out = tmp_path / "report.json"
+    args = ["--candidates", str(candidates), "--out", str(out)]
+    run_main(monkeypatch, tmp_path, args, write_result=True)
+    descriptions = json.loads(out.read_text())["descriptions"]
+    assert descriptions["refine-to-ready"] == "Fixes it."
+    current = te.current_descriptions(SKILLS)["definition-of-ready"]
+    assert descriptions["definition-of-ready"] == current
+
+
+def test_a_failed_eval_says_so(monkeypatch, tmp_path):
+    with pytest.raises(SystemExit, match="wrote no results"):
+        run_main(monkeypatch, tmp_path, [], write_result=False)
