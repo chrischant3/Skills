@@ -5,6 +5,7 @@ links resolve, that the process keeps its safety-critical ordering, and that not
 private is in the package.
 """
 
+import ast
 import re
 from pathlib import Path
 
@@ -298,4 +299,71 @@ def test_refine_fixes_independent_with_ordered_moves_cheapest_first():
     positions = [fixing.index(m) for m in moves]
     assert positions == sorted(positions), broken_contract(
         REVISED_FILE, f"expected the Fixing Independent moves in this order: {moves}"
+    )
+
+
+def contract_phrases() -> tuple[set[str], list[str]]:
+    """Every phrase this file passes to expect(), read from its own source.
+
+    A phrase is either a string written in the call, or the variable of a for loop over a
+    list of strings, written in the loop or assigned to a name. Also returns, as source
+    text, any expect() argument it couldn't resolve to strings.
+    """
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+
+    def strings(node):
+        if isinstance(node, ast.List) and all(
+            isinstance(item, ast.Constant) for item in node.elts
+        ):
+            return [item.value for item in node.elts]
+        return None
+
+    named = {
+        node.targets[0].id: strings(node.value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        and isinstance(node.targets[0], ast.Name)
+        and strings(node.value)
+    }
+
+    def expect_args(nodes):
+        calls = [n for node in nodes for n in ast.walk(node) if isinstance(n, ast.Call)]
+        return [c.args[0] for c in calls if getattr(c.func, "id", None) == "expect"]
+
+    phrases = {a.value for a in expect_args([tree]) if isinstance(a, ast.Constant)}
+    resolved = set()
+    for loop in [n for n in ast.walk(tree) if isinstance(n, ast.For)]:
+        items = strings(loop.iter)
+        if items is None and isinstance(loop.iter, ast.Name):
+            items = named.get(loop.iter.id)
+        if items and any(
+            isinstance(a, ast.Name) and a.id == loop.target.id
+            for a in expect_args(loop.body)
+        ):
+            phrases.update(items)
+            resolved.add(loop.target.id)
+    unresolved = [
+        ast.unparse(a)
+        for a in expect_args([tree])
+        if not isinstance(a, ast.Constant) and getattr(a, "id", None) not in resolved
+    ]
+    return phrases, unresolved
+
+
+def test_the_spec_lists_every_phrase_the_contract_tests_check():
+    spec = (ROOT / "SPEC-refine-to-ready.md").read_text(encoding="utf-8")
+    table = re.search(
+        r"^### The contract between the two skills\n(.*?)(?=^## )", spec, re.M | re.S
+    )
+    assert table, "SPEC-refine-to-ready.md has no contract section"
+    phrases, unresolved = contract_phrases()
+    assert not unresolved, (
+        f"Can't tell which phrases {unresolved} stand for. Pass expect() a written "
+        "string, or loop over a written list of strings."
+    )
+    assert len(phrases) >= 15, "found too few phrases; is expect() still used?"
+    missing = sorted(p for p in phrases if p not in table[1])
+    assert not missing, (
+        f"The contract tests check {missing}, but the contract table in "
+        "SPEC-refine-to-ready.md doesn't list them. Add them to the table."
     )

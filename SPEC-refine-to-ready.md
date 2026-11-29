@@ -29,7 +29,7 @@ Neither does the other's job. `definition-of-ready` owns the rules for judging, 
 | `definition-of-ready/references/assessing-criteria.md`, Independent | "vertical slice", "a layer, not a slice", "end to end", "ship together", "already exists" | The rules this skill's Independent fixes answer |
 | `refine-to-ready/SKILL.md`, step 6 | "Run the `definition-of-ready` skill on the revised item" | The re-check is done by `definition-of-ready`, not re-implemented |
 | `refine-to-ready/SKILL.md`, step 5 | "Verification lists evidence, not a promise" | Matches the "tests added" rule |
-| `refine-to-ready/references/revised-item.md`, Fixing Independent, and its `#fixing-independent` link in step 3 | The five moves, in order | Answers the Independent rules, cheapest first |
+| `refine-to-ready/references/revised-item.md`, Fixing Independent, and its `#fixing-independent` link in step 3 | The five moves, in this order: "already exists", "genuinely missing", "Re-cut a layer", "Change the axis", "Keep the guardrails" | Answers the Independent rules, cheapest first |
 
 ## Behaviour
 
