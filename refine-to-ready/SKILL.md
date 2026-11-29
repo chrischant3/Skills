@@ -2,16 +2,17 @@
 name: refine-to-ready
 description: >-
   Refines a work item (a user story, requirement, spec, ticket, task or
-  GitHub Issue) until it meets a definition of ready, working from a
-  /definition-of-ready report. Gathers project context and domain models
-  first, interviews the user for the facts only the team knows, drafts
-  the rest as marked proposals, re-checks the result, and returns the full
-  revised item with a change log. Use after a Not ready or Ready with
-  questions verdict, or when someone asks to refine, improve, tighten, fix
-  up or get a story, spec or issue "ready", to add missing acceptance
-  criteria or examples, or to act on a definition of ready report. Not for
-  judging readiness alone (use definition-of-ready), estimating, or
-  writing a work item from nothing.
+  GitHub Issue) until it meets a definition of ready, fixing the gaps
+  rather than only reporting them. Use after a Not ready or Ready with
+  questions verdict, or when someone asks to make a story, spec or issue
+  ready (for dev, for the sprint, so it passes), to refine, improve,
+  tighten, fix up, rewrite or split it, to add missing acceptance criteria
+  or examples, to act on a definition of ready report, or to write up what
+  the team agreed in refinement. Gathers project context first, interviews
+  the user for the facts only the team knows, drafts the rest as marked
+  proposals, re-checks the result, and returns the revised item with a
+  change log. Not for judging readiness alone (use definition-of-ready),
+  estimating, or writing a work item from nothing.
 ---
 
 # Refine to Ready
