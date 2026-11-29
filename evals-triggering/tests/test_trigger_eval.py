@@ -139,3 +139,48 @@ def test_it_refuses_to_build_the_plugin_inside_the_repo():
     with pytest.raises(ValueError, match="outside the repo"):
         te.build_plugin(HERE / "build", {}, {})
     assert not (HERE / "build").exists()
+
+
+def test_a_case_with_no_results_is_left_out_not_a_crash():
+    result = fake_result({"q00": {"definition-of-ready": [True]}})
+    result["cases"].append({"name": "q01", "arms": {"with": [{"graders": []}]}})
+    labels = {
+        "q00": {"definition-of-ready": True},
+        "q01": {"definition-of-ready": True},
+    }
+    assert te.trigger_rates(result, labels) == {"q00": {"definition-of-ready": 1.0}}
+
+
+def test_scores_use_only_the_prompts_that_have_results():
+    labels = {
+        "q00": {"definition-of-ready": True},
+        "q01": {"definition-of-ready": False},
+    }
+    rates = {"q00": {"definition-of-ready": 1.0}}
+    score = te.score(rates, labels, ["q00", "q01"], "definition-of-ready")
+    assert score == {"recall": 1.0, "precision": 1.0, "accuracy": 1.0}
+
+
+def test_trigger_sets_must_list_the_same_prompts_in_the_same_order():
+    a = [
+        {"query": "one", "should_trigger": True},
+        {"query": "two", "should_trigger": False},
+    ]
+    with pytest.raises(ValueError, match="same prompts"):
+        te.labels({"definition-of-ready": a, "refine-to-ready": a[::-1]})
+
+
+def test_candidates_must_name_one_of_the_skills():
+    with pytest.raises(ValueError, match="refine-to-reedy"):
+        te.check_candidates({"refine-to-reedy": "Fixes it."})
+    te.check_candidates({"refine-to-ready": "Fixes it."})
+
+
+def test_an_unreadable_description_names_the_skill(tmp_path, monkeypatch):
+    (tmp_path / "some-skill").mkdir()
+    (tmp_path / "some-skill" / "SKILL.md").write_text(
+        "---\nname: x\ndescription: one line\n---\n"
+    )
+    monkeypatch.setattr(te, "ROOT", tmp_path)
+    with pytest.raises(ValueError, match="some-skill.*description: >-"):
+        te.current_descriptions(["some-skill"])

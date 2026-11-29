@@ -43,13 +43,21 @@ def current_descriptions(skills: list[str]) -> dict[str, str]:
         front = re.match(
             r"---\n(.*?)\n---", (ROOT / skill / "SKILL.md").read_text(), re.S
         )
-        folded = re.search(r"^description: >-\n((?:  .*\n?)+)", front[1] + "\n", re.M)
+        folded = front and re.search(
+            r"^description: >-\n((?:  .*\n?)+)", front[1] + "\n", re.M
+        )
+        if not folded:
+            raise ValueError(f"{skill}/SKILL.md: expected a `description: >-` block")
         descriptions[skill] = " ".join(folded[1].split())
     return descriptions
 
 
 def labels(sets: dict[str, list[dict]]) -> dict[str, dict[str, bool]]:
     """{case name: {skill: should it trigger}}, with prompts numbered in file order."""
+    if len({tuple(item["query"] for item in v) for v in sets.values()}) > 1:
+        raise ValueError(
+            "the trigger sets must list the same prompts in the same order"
+        )
     skills = list(sets)
     count = len(sets[skills[0]])
     return {
@@ -111,14 +119,18 @@ def trigger_rates(result: dict, labels: dict) -> dict[str, dict[str, float]]:
     rates = {}
     for case in result["cases"]:
         runs = case["arms"]["with"]
-        rates[case["name"]] = {}
+        by_skill = {}
         for skill, should in labels[case["name"]].items():
             passed = [
                 g["passed"] for r in runs for g in r["graders"] if g["name"] == skill
             ]
             # A passed min-1 check means it fired; a passed max-0 check means it didn't.
             fired = [p == should for p in passed]
-            rates[case["name"]][skill] = sum(fired) / len(fired)
+            if fired:
+                by_skill[skill] = sum(fired) / len(fired)
+        # A case cut short (an error, the cost cap) has no results; leave it out.
+        if len(by_skill) == len(labels[case["name"]]):
+            rates[case["name"]] = by_skill
     return rates
 
 
@@ -139,6 +151,7 @@ def split(labels: dict) -> tuple[list[str], list[str]]:
 
 
 def score(rates: dict, labels: dict, names: list[str], skill: str) -> dict[str, float]:
+    names = [n for n in names if n in rates]
     fired = {n for n in names if rates[n][skill] >= 0.5}
     wanted = {n for n in names if labels[n][skill]}
     hits = len(fired & wanted)
@@ -155,7 +168,13 @@ def both_prompts(labels: dict) -> list[str]:
 
 
 def either_fired(rates: dict, name: str) -> bool:
-    return any(rate >= 0.5 for rate in rates[name].values())
+    return any(rate >= 0.5 for rate in rates.get(name, {}).values())
+
+
+def check_candidates(candidates: dict) -> None:
+    unknown = sorted(set(candidates) - set(SKILLS))
+    if unknown:
+        raise ValueError(f"candidates name skills that aren't evaluated: {unknown}")
 
 
 def main() -> None:
@@ -169,7 +188,9 @@ def main() -> None:
 
     descriptions = current_descriptions(SKILLS)
     if args.candidates:
-        descriptions |= json.loads(args.candidates.read_text())
+        candidates = json.loads(args.candidates.read_text())
+        check_candidates(candidates)
+        descriptions |= candidates
     sets = load_sets(SKILLS)
     work = Path(tempfile.mkdtemp(prefix="trigger-eval-"))
     plugin = build_plugin(work / "plugin", descriptions, sets)
@@ -178,7 +199,11 @@ def main() -> None:
     flags += f" --no-publish --max-cost-usd {args.max_cost_usd} -j 4"
     command = ["claude", "plugin", "eval", str(plugin), *flags.split()]
     # stdout is kept for this script's own JSON.
-    subprocess.run([*command, "--json", str(raw)], check=False, stdout=sys.stderr)
+    done = subprocess.run([*command, "--json", str(raw)], stdout=sys.stderr)
+    if not raw.is_file():
+        sys.exit(
+            f"claude plugin eval wrote no results (exit {done.returncode}); see above"
+        )
     result = json.loads(raw.read_text())
     marks = labels(sets)
     rates = trigger_rates(result, marks)
@@ -196,13 +221,15 @@ def main() -> None:
             for s in SKILLS
         },
         "both_skills": {n: either_fired(rates, n) for n in both_prompts(marks)},
+        "missing": sorted(set(marks) - set(rates)),
+        "work_dir": str(work),
         "rates": rates,
         "split": {"train": train, "test": test},
     }
     if args.out:
         args.out.write_text(json.dumps(report, indent=2) + "\n")
     json.dump(
-        {k: report[k] for k in ("cost_usd", "scores", "both_skills")},
+        {k: report[k] for k in ("cost_usd", "scores", "both_skills", "missing")},
         sys.stdout,
         indent=2,
     )
