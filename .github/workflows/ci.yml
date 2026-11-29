@@ -54,6 +54,7 @@ jobs:
           --cov=requirements-to-tests/evals
           --cov=verifier/scripts
           --cov=rules-audit/scripts
+          --cov=evals-single-skill
           --cov-report=term-missing
           --cov-fail-under=85
 
