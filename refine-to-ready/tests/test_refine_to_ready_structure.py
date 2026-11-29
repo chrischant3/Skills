@@ -5,6 +5,7 @@ links resolve, that the process keeps its safety-critical ordering, and that not
 private is in the package.
 """
 
+import ast
 import re
 from pathlib import Path
 
@@ -189,36 +190,6 @@ def test_verification_asks_for_evidence_not_a_promise():
         assert kind.lower() in guide[1].lower(), kind
 
 
-# --- The contract with definition-of-ready -------------------------------------------
-# The two skills form one loop: definition-of-ready judges, refine-to-ready fixes. These
-# tests read both skills, so a change to either side that breaks the hand-off fails here.
-
-DOR_DIR = SKILL_DIR.parent / "definition-of-ready"
-DOR = (DOR_DIR / "SKILL.md").read_text(encoding="utf-8")
-DOR_ASSESSING = (DOR_DIR / "references/assessing-criteria.md").read_text(
-    encoding="utf-8"
-)
-
-
-def test_definition_of_ready_hands_over_to_this_skill():
-    assert "use the `refine-to-ready` skill and pass it this report" in DOR
-    assert "/refine-to-ready" in DOR  # the offer in its report template
-
-
-def test_definition_of_ready_reads_this_skills_markers():
-    assert "`[Proposal]`" in DOR and "**Partly met**" in DOR
-    assert "`[TBC: …]`" in DOR and "**Not met**" in DOR
-
-
-def test_the_recheck_is_done_by_definition_of_ready_not_reimplemented():
-    assert "Run the `definition-of-ready` skill on the revised item" in step(6)
-
-
-def test_both_skills_agree_vague_verification_is_not_enough():
-    assert '"tests added"' in DOR_ASSESSING
-    assert "Verification lists evidence, not a promise" in step(5)
-
-
 def test_there_is_a_next_round_for_the_teams_answers():
     nxt = step(9)
     assert "latest revised item" in nxt and "Re-check" in nxt
@@ -240,8 +211,67 @@ def test_the_output_has_a_recheck_section_and_no_easy_fallback():
     assert "installed but not run is a skipped step" in step(6)
 
 
+# --- The contract with definition-of-ready -------------------------------------------
+# The two skills form one loop: definition-of-ready judges, refine-to-ready fixes. These
+# tests read both skills, so a change to either side that breaks the hand-off fails here.
+# The phrases are listed in SPEC-refine-to-ready.md, under "The contract between the two
+# skills". Every check goes through expect(), so a failure says what broke and how to fix it.
+
+DOR_DIR = SKILL_DIR.parent / "definition-of-ready"
+DOR = (DOR_DIR / "SKILL.md").read_text(encoding="utf-8")
+DOR_ASSESSING = (DOR_DIR / "references/assessing-criteria.md").read_text(
+    encoding="utf-8"
+)
+DOR_FILE = "definition-of-ready/SKILL.md"
+DOR_ASSESSING_FILE = "definition-of-ready/references/assessing-criteria.md"
+SKILL_FILE = "refine-to-ready/SKILL.md"
+REVISED_FILE = "refine-to-ready/references/revised-item.md"
+
+
+def broken_contract(source: str, what: str) -> str:
+    return (
+        f"{source}: {what}. The hand-off between definition-of-ready and "
+        "refine-to-ready depends on this wording, so refine-to-ready breaks without it. "
+        "Update both skills together, or change the phrase in both places and in this "
+        "test. The contract is listed in SPEC-refine-to-ready.md."
+    )
+
+
+def expect(phrase: str, text: str, source: str) -> None:
+    assert phrase in text, broken_contract(source, f"expected the phrase {phrase!r}")
+
+
+def contract_section(pattern: str, text: str, source: str) -> str:
+    match = re.search(pattern, text, re.M | re.S)
+    assert match, broken_contract(source, f"expected a section matching {pattern!r}")
+    return match[1]
+
+
+def test_definition_of_ready_hands_over_to_this_skill():
+    expect("use the `refine-to-ready` skill and pass it this report", DOR, DOR_FILE)
+    expect("/refine-to-ready", DOR, DOR_FILE)  # the offer in its report template
+
+
+def test_definition_of_ready_reads_this_skills_markers():
+    for phrase in ["`[Proposal]`", "**Partly met**", "`[TBC: …]`", "**Not met**"]:
+        expect(phrase, DOR, DOR_FILE)
+
+
+def test_the_recheck_is_done_by_definition_of_ready_not_reimplemented():
+    expect(
+        "Run the `definition-of-ready` skill on the revised item", step(6), SKILL_FILE
+    )
+
+
+def test_both_skills_agree_vague_verification_is_not_enough():
+    expect('"tests added"', DOR_ASSESSING, DOR_ASSESSING_FILE)
+    expect("Verification lists evidence, not a promise", step(5), SKILL_FILE)
+
+
 def test_independent_is_judged_by_vertical_slicing_in_definition_of_ready():
-    guide = re.search(r"^## Independent\n(.*?)(?=^## )", DOR_ASSESSING, re.M | re.S)[1]
+    guide = contract_section(
+        r"^## Independent\n(.*?)(?=^## )", DOR_ASSESSING, DOR_ASSESSING_FILE
+    )
     for rule in [
         "vertical slice",
         "a layer, not a slice",
@@ -249,14 +279,14 @@ def test_independent_is_judged_by_vertical_slicing_in_definition_of_ready():
         "ship together",
         "already exists",
     ]:
-        assert rule in guide, rule
+        expect(rule, guide, DOR_ASSESSING_FILE)
 
 
 def test_refine_fixes_independent_with_ordered_moves_cheapest_first():
-    assert "#fixing-independent" in step(3)
-    fixing = re.search(r"^## Fixing Independent\n(.*?)(?=^## )", REVISED, re.M | re.S)[
-        1
-    ]
+    expect("#fixing-independent", step(3), SKILL_FILE)
+    fixing = contract_section(
+        r"^## Fixing Independent\n(.*?)(?=^## )", REVISED, REVISED_FILE
+    )
     moves = [
         "already exists",
         "genuinely missing",
@@ -264,5 +294,76 @@ def test_refine_fixes_independent_with_ordered_moves_cheapest_first():
         "Change the axis",
         "Keep the guardrails",
     ]
+    for move in moves:
+        expect(move, fixing, REVISED_FILE)
     positions = [fixing.index(m) for m in moves]
-    assert positions == sorted(positions)
+    assert positions == sorted(positions), broken_contract(
+        REVISED_FILE, f"expected the Fixing Independent moves in this order: {moves}"
+    )
+
+
+def contract_phrases() -> tuple[set[str], list[str]]:
+    """Every phrase this file passes to expect(), read from its own source.
+
+    A phrase is either a string written in the call, or the variable of a for loop over a
+    list of strings, written in the loop or assigned to a name. Also returns, as source
+    text, any expect() argument it couldn't resolve to strings.
+    """
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+
+    def strings(node):
+        if isinstance(node, ast.List) and all(
+            isinstance(item, ast.Constant) for item in node.elts
+        ):
+            return [item.value for item in node.elts]
+        return None
+
+    named = {
+        node.targets[0].id: strings(node.value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        and isinstance(node.targets[0], ast.Name)
+        and strings(node.value)
+    }
+
+    def expect_args(nodes):
+        calls = [n for node in nodes for n in ast.walk(node) if isinstance(n, ast.Call)]
+        return [c.args[0] for c in calls if getattr(c.func, "id", None) == "expect"]
+
+    phrases = {a.value for a in expect_args([tree]) if isinstance(a, ast.Constant)}
+    resolved = set()
+    for loop in [n for n in ast.walk(tree) if isinstance(n, ast.For)]:
+        items = strings(loop.iter)
+        if items is None and isinstance(loop.iter, ast.Name):
+            items = named.get(loop.iter.id)
+        if items and any(
+            isinstance(a, ast.Name) and a.id == loop.target.id
+            for a in expect_args(loop.body)
+        ):
+            phrases.update(items)
+            resolved.add(loop.target.id)
+    unresolved = [
+        ast.unparse(a)
+        for a in expect_args([tree])
+        if not isinstance(a, ast.Constant) and getattr(a, "id", None) not in resolved
+    ]
+    return phrases, unresolved
+
+
+def test_the_spec_lists_every_phrase_the_contract_tests_check():
+    spec = (ROOT / "SPEC-refine-to-ready.md").read_text(encoding="utf-8")
+    table = re.search(
+        r"^### The contract between the two skills\n(.*?)(?=^## )", spec, re.M | re.S
+    )
+    assert table, "SPEC-refine-to-ready.md has no contract section"
+    phrases, unresolved = contract_phrases()
+    assert not unresolved, (
+        f"Can't tell which phrases {unresolved} stand for. Pass expect() a written "
+        "string, or loop over a written list of strings."
+    )
+    assert len(phrases) >= 15, "found too few phrases; is expect() still used?"
+    missing = sorted(p for p in phrases if p not in table[1])
+    assert not missing, (
+        f"The contract tests check {missing}, but the contract table in "
+        "SPEC-refine-to-ready.md doesn't list them. Add them to the table."
+    )
