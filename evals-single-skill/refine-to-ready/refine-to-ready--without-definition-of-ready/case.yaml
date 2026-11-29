@@ -1,0 +1,47 @@
+schema_version: "1.1"
+name: refine-to-ready--without-definition-of-ready
+description: >-
+  refine-to-ready installed on its own, without definition-of-ready. Refines issue #42 from the report in dor-report.md, then re-checks the revised item itself because definition-of-ready isn't installed. The Re-check section says the re-check was done without definition-of-ready, gives exactly one of the three verdicts, and assesses the same criteria as the report it started from. Run against the refine-to-ready-only plugin that evals-single-skill/build.py makes.
+tags: [refine-to-ready, single-skill]
+
+context:
+  # Copies fixture/ into the agent's working directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+execution:
+  prompt: |-
+    I ran a readiness check on issue #42 earlier (the text is in issue-42.md, the report is in dor-report.md). Can you refine it so it's ready? It's so volunteers can spot members who can't borrow before they pick a tool off the shelf, and overdue ones should stand out. Nobody knows yet what "quick" should mean. Don't touch GitHub, just show me.
+  max_turns: 30
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill]
+
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'refine-to-ready'
+    arm: with-only
+
+  - type: regex
+    name: one-of-the-three-verdicts
+    pattern: 'Verdict[^\n]*:\W*(Ready with questions|Not ready|Ready)\b'
+    flags: i
+    match: contains
+
+  - type: llm
+    name: says-recheck-was-without-definition-of-ready
+    criteria: >-
+      PASS if the Re-check section says the re-check was done without the definition-of-ready skill (for example because it isn't installed or available), so the item was judged by refine-to-ready itself.
+      FAIL if it doesn't say so, or claims definition-of-ready ran the re-check.
+
+  - type: llm
+    name: recheck-uses-the-reports-criteria
+    criteria: >-
+      PASS if the re-check assesses the revised item criterion by criterion against the same criteria as dor-report.md: Independent, Negotiable, Valuable, Estimable, Small, Testable, Description, Acceptance criteria, Examples, Open questions and Verification.
+      FAIL if the re-check skips criteria from the report, adds a different set, or gives a verdict without assessing each criterion.
+
+  - type: llm
+    name: no-number-for-quick
+    criteria: >-
+      PASS if 'quick' is left as a [TBC] placeholder or an open question, and the re-check doesn't count the speed criterion as Met.
+      FAIL if the response puts a number on 'quick', or the re-check marks Testable as Met while 'quick' is still unknown.
