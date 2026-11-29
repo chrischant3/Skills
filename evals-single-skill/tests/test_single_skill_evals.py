@@ -19,18 +19,18 @@ SPEC = importlib.util.spec_from_file_location("build", HERE / "build.py")
 build = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(build)
 
-SKILLS = sorted(
-    p.name
-    for p in HERE.iterdir()
-    if p.is_dir() and p.name not in {"tests", "__pycache__"}
-)
+SKILLS = build.skills()
 CASES = sorted(
     c for s in SKILLS for c in (HERE / s).iterdir() if (c / "case.yaml").is_file()
 )
 
 
 def test_there_is_a_case_for_each_skill_alone():
+    folders = sorted(p.name for p in HERE.iterdir() if p.is_dir() and p.name[0] != ".")
     assert SKILLS == ["definition-of-ready", "refine-to-ready"]
+    assert set(folders) - set(SKILLS) <= {"tests", "__pycache__"}, (
+        "every folder of cases must be named after a skill in the repo"
+    )
     for skill in SKILLS:
         assert (ROOT / skill / "SKILL.md").is_file(), (
             f"{skill} is not a skill in this repo"

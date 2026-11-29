@@ -22,13 +22,15 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 DEFAULT_OUT = Path(tempfile.gettempdir()) / "single-skill-plugins"
-NOT_SKILLS = {"tests", "__pycache__"}
-IGNORE = shutil.ignore_patterns("__pycache__", "results")
+IGNORE = shutil.ignore_patterns("__pycache__")
 
 
 def skills() -> list[str]:
+    """The folders next to this script that are named after a skill in the repo."""
     return sorted(
-        p.name for p in HERE.iterdir() if p.is_dir() and p.name not in NOT_SKILLS
+        p.name
+        for p in HERE.iterdir()
+        if p.is_dir() and (ROOT / p.name / "SKILL.md").is_file()
     )
 
 
