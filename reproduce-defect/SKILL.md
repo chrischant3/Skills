@@ -48,7 +48,7 @@ Look at its status or state before anything else. If it's closed, done or resolv
 - **Locally, inside a repository:** find the project's own instructions for running it locally, usually in `README.md`. Then:
   - If the user's words ask you to run it ("reproduce it here", "try it locally", "run the steps"), go ahead.
   - Otherwise, including a bare "does it still happen?", offer first: say which commands you'd run, from which instructions, ask whether to run them, and stop there. Report no outcome until they say yes.
-- **Anywhere beyond this machine** (a staging or live site, a shared API, someone's account, any URL): ask for explicit permission first, even when the steps name it. Offer a local equivalent if the project has one.
+- **Anywhere beyond this machine** (a staging or live site, a shared API, someone's account, any URL): ask for explicit permission first, even when the steps name it, as a direct question that names the host: "May I open shelf.example.com?" Offer a local equivalent if the project has one. If you run the local equivalent, still end by asking that question, because the local run isn't the place the defect was seen.
 - Never run a step that deletes data, installs software or changes a shared system without asking first.
 
 ### 5. Run them and record what happened
