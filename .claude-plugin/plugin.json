@@ -4,6 +4,7 @@
   "description": "Skills for testing and quality work: turn requirements into tests, check work items are ready and refine them until they are, audit agent rules, verify claims, analyse defect patterns, and develop skills eval-first.",
   "skills": [
     "./defect-pattern-analysis",
+    "./defect-readiness",
     "./definition-of-ready",
     "./eval-driven-development",
     "./refine-to-ready",

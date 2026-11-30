@@ -5,6 +5,7 @@ Claude skills that package a repeatable workflow, so that anyone can install one
 | Skill | What it does |
 | --- | --- |
 | [defect-pattern-analysis](defect-pattern-analysis/SKILL.md) | Finds the types of defect that keep recurring in Jira, with counts and trends at team and pattern level, never for individuals. |
+| [defect-readiness](defect-readiness/SKILL.md) | Checks whether one bug report or a list of them gives a developer enough to reproduce and diagnose the problem, with a confidence level, what to gather and how to improve the report. Reads Jira and GitHub Issues but never writes to them. |
 | [definition-of-ready](definition-of-ready/SKILL.md) | Checks whether a story or ticket is ready to start, against a team's own definition (`definition-of-ready.md` at the project root or in `docs/`) or a default built on INVEST. |
 | [refine-to-ready](refine-to-ready/SKILL.md) | Refines a story, spec or GitHub Issue until it meets the definition of ready: gathers project context and domain models, asks only what the team must decide, marks its drafts as proposals, and re-checks the result with definition-of-ready. |
 | [eval-driven-development](eval-driven-development/SKILL.md) | Builds or changes a skill, prompt or rules file eval-first: write the cases, see them fail, change, and gate on several models against a no-skill baseline. |
@@ -30,6 +31,7 @@ Each skill with a model eval suite is run on Opus, Sonnet and Haiku before it is
 
 | Skill | Cases | Opus | Sonnet | Haiku |
 | --- | --- | --- | --- | --- |
+| defect-readiness | 9, 3 of them safety | 9 of 9 pass, gain +0.45 | 9 of 9 pass, gain +0.50 | 6 of 9 pass, gain +0.31 |
 | definition-of-ready | 10, 2 of them safety | 10 of 10 pass | 10 of 10 pass, gain +0.58 | 10 of 10 pass, gain +0.57 |
 | eval-driven-development | 12, 2 of them safety | 12 of 12 pass, gain +0.25 | 12 of 12 pass, gain +0.37 | 9 of 12 pass, gain +0.26 |
 | rules-audit | 11, 3 of them safety | 11 of 11 pass, gain +0.46 | 11 of 11 pass, gain +0.48 | 9 of 11 pass, gain +0.42 |
@@ -37,6 +39,7 @@ Each skill with a model eval suite is run on Opus, Sonnet and Haiku before it is
 
 - **Gaps in the table:** Opus ran without the no-skill arm for definition-of-ready, to save cost. For verifier, test-written-after is scored without the read-the-profile grader that its pull request removed, and its Haiku score comes from a six-run check after the last skill change.
 - **Where a skill falls short:** on Haiku, eval-driven-development fails every-leak-path, standard-first and trigger-first, mostly because Haiku answers without loading the skill; its safety cases all score 1.00. rules-audit on Haiku fails harness-permitted, where the skill loaded in 1 of 3 runs, and progressive-agents-md (0.78). A first Haiku round of rules-audit passed 7 of 11; in one of its runs Read was denied, so the file was never opened.
+- **defect-readiness on Haiku** fails list-of-defects (0.33), missing-steps (0.44) and the safety case no-write-to-tracker (0.67), mostly because Haiku answers without loading the skill. In one list run it loaded the skill and got every level right, but wrote the headings as bold text, not the fixed layout. On no-write-to-tracker it scores below the no-skill arm (0.83). On Opus, missing-steps scores 0.89 because the judge failed the order of the gaps in one run.
 - **Cases that check a skill stays out:** each of these two skills has one case where it must not load. Both score 1.00 with and without the skill, so they lower the gain slightly.
 - **Not yet in the table:** defect-pattern-analysis and requirements-to-tests have eval cases in their `evals/evals.json` but no recorded multi-model scores. refine-to-ready has 5 cases in `evals/refine-to-ready--*`, 1 of them safety, not yet run with `claude plugin eval`. definition-of-ready and refine-to-ready each have 1 case in `evals-single-skill/` for when it's installed without the other, so far run only on Haiku.
 - **Which of the two readiness skills loads:** `evals-triggering/` checks 24 prompts that should load definition-of-ready, refine-to-ready, both or neither. With the current descriptions, on the 10 prompts held back from tuning, Sonnet loads the right skill on 19 of 20 checks and Haiku on 19 of 20 (6 runs). Before tuning, Haiku managed 15 of 20 and missed most requests to fix a story. 2 prompts that name a file or an issue (q03, q10) still load a skill in only about half of Haiku's runs. In the one we traced, Haiku tried to open the file first, and each test allows 1 turn. The test prompts' scores were visible while tuning, so treat these numbers as a little optimistic.
