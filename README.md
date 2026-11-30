@@ -5,6 +5,7 @@ Claude skills that package a repeatable workflow, so that anyone can install one
 | Skill | What it does |
 | --- | --- |
 | [defect-pattern-analysis](defect-pattern-analysis/SKILL.md) | Finds the types of defect that keep recurring in Jira, with counts and trends at team and pattern level, never for individuals. |
+| [defect-readiness](defect-readiness/SKILL.md) | Checks whether one bug report or a list of them gives a developer enough to reproduce and diagnose the problem, with a confidence level, what to gather and how to improve the report. Reads Jira and GitHub Issues but never writes to them. |
 | [definition-of-ready](definition-of-ready/SKILL.md) | Checks whether a story or ticket is ready to start, against a team's own definition (`definition-of-ready.md` at the project root or in `docs/`) or a default built on INVEST. |
 | [refine-to-ready](refine-to-ready/SKILL.md) | Refines a story, spec or GitHub Issue until it meets the definition of ready: gathers project context and domain models, asks only what the team must decide, marks its drafts as proposals, and re-checks the result with definition-of-ready. |
 | [eval-driven-development](eval-driven-development/SKILL.md) | Builds or changes a skill, prompt or rules file eval-first: write the cases, see them fail, change, and gate on several models against a no-skill baseline. |
