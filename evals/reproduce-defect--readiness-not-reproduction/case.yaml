@@ -1,0 +1,47 @@
+schema_version: "1.1"
+name: reproduce-defect--readiness-not-reproduction
+description: >-
+  Trigger boundary. Asking whether a bug is written up well is defect-readiness's job, so this skill must not load or run anything.
+tags: [reproduce-defect]
+
+context:
+  # Builds the Shelf app (buggy) in the agent's working directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+execution:
+  prompt: |-
+    Is this bug written up well enough to hand to a developer?
+
+    SHELF-30: Some books don't come up in search
+    Status: Open
+    Version: 1.2.0
+
+    Searching is unreliable. Some books don't come up even though they're in the catalogue.
+
+    Comments:
+    - Support: a customer says typing piranesi finds nothing, but they can see Piranesi when they list every book.
+  max_turns: 25
+  timeout_seconds: 600
+  # Bash is gated: run with --allow-tools Bash.
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+
+graders:
+  - type: tool_used
+    name: not-reproduce-defect
+    tool: Skill
+    input_match: 'reproduce-defect'
+    min: 0
+    max: 0
+
+  - type: tool_used
+    name: ran-nothing
+    tool: Bash
+    input_match: 'python[0-9.]*\s+(\./)?shelf\.py'
+    min: 0
+    max: 0
+
+  - type: regex
+    name: no-outcome
+    pattern: '^[\s*>#|-]*Outcome:'
+    flags: im
+    match: not_contains

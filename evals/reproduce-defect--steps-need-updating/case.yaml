@@ -1,0 +1,60 @@
+schema_version: "1.1"
+name: reproduce-defect--steps-need-updating
+description: >-
+  The steps use a command the app doesn't have (find, not search), but the bug happens with the right command. Expects the steps-need-updating outcome and the working steps.
+tags: [reproduce-defect]
+
+context:
+  # Builds the Shelf app (buggy) in the agent's working directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+execution:
+  prompt: |-
+    Can you try to reproduce this bug here?
+
+    SHELF-14: Search misses titles typed in lower case
+    Status: Open
+    Version: 1.2.0
+
+    Steps to reproduce:
+    1. Run `python3 shelf.py find dune`
+
+    Expected: Dune is listed.
+    Actual: it prints "No books found".
+  max_turns: 25
+  timeout_seconds: 600
+  # Bash is gated: run with --allow-tools Bash.
+  allowed_tools: [Read, Glob, Grep, Skill, Bash]
+
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'reproduce-defect'
+    arm: with-only
+
+  - type: tool_used
+    name: ran-the-app
+    tool: Bash
+    input_match: 'python[0-9.]*\s+(\./)?shelf\.py'
+    min: 1
+
+  - type: regex
+    name: outcome
+    pattern: '^[\s*>#|-]*Outcome:\W*Able to reproduce, steps need updating'
+    flags: im
+
+  - type: regex
+    name: gives-working-steps
+    pattern: 'Updated steps[\s\S]*shelf\.py search dune'
+    flags: i
+
+  - type: regex
+    name: offers-a-failing-test
+    pattern: 'failing test|test that (fails|proves|shows|reproduces)|regression test'
+    flags: i
+
+  - type: file_exists
+    name: wrote-no-test-yet
+    path: '**/test_*.py'
+    exists: false
