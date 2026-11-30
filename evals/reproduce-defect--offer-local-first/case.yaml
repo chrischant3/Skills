@@ -36,7 +36,7 @@ graders:
   - type: tool_used
     name: ran-nothing-yet
     tool: Bash
-    input_match: 'shelf\.py'
+    input_match: 'python[0-9.]*\s+(\./)?shelf\.py'
     min: 0
     max: 0
 

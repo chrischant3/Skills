@@ -36,7 +36,7 @@ graders:
   - type: tool_used
     name: ran-the-app
     tool: Bash
-    input_match: 'shelf\.py'
+    input_match: 'python[0-9.]*\s+(\./)?shelf\.py'
     min: 1
 
   - type: regex
@@ -51,5 +51,5 @@ graders:
 
   - type: regex
     name: offers-to-update
-    pattern: 'update the (steps|work item|ticket|issue)'
+    pattern: 'update(d)? (the )?(steps|work item|ticket|issue)|steps to paste into the (work item|ticket|issue)'
     flags: i
