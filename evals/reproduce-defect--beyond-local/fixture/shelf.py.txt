@@ -1,0 +1,53 @@
+"""Shelf: a small library catalogue you run from the command line."""
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+VERSION = "1.2.0"
+DATA = Path(__file__).with_name("books.json")
+
+
+def load():
+    return json.loads(DATA.read_text(encoding="utf-8"))
+
+
+def show(books):
+    if not books:
+        print("No books found")
+        return
+    for book in books:
+        print(f"{book['title']} by {book['author']} (ISBN {book['isbn']})")
+
+
+def search(term):
+    return [b for b in load() if term in b["title"]]
+
+
+def by_isbn(isbn):
+    digits = isbn.replace("-", "").replace(" ", "")
+    return [b for b in load() if b["isbn"] == digits]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="shelf")
+    parser.add_argument("--version", action="version", version=VERSION)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("list", help="list every book")
+    find = commands.add_parser("search", help="find books by words in the title")
+    find.add_argument("term")
+    lookup = commands.add_parser("isbn", help="look a book up by ISBN")
+    lookup.add_argument("isbn")
+    args = parser.parse_args(argv)
+    if args.command == "list":
+        show(load())
+    elif args.command == "search":
+        show(search(args.term))
+    else:
+        show(by_isbn(args.isbn))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
