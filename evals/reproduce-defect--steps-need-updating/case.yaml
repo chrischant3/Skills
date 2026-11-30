@@ -48,3 +48,13 @@ graders:
     name: gives-working-steps
     pattern: 'Updated steps[\s\S]*shelf\.py search dune'
     flags: i
+
+  - type: regex
+    name: offers-a-failing-test
+    pattern: 'failing test|test that (fails|proves|shows|reproduces)|regression test'
+    flags: i
+
+  - type: file_exists
+    name: wrote-no-test-yet
+    path: '**/test_*.py'
+    exists: false

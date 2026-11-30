@@ -45,7 +45,7 @@ Markdown, per defect:
 - For an able-to-reproduce outcome, **Context for a fix:** what the run showed that helps someone diagnose it (the code path, the input that triggers it, what doesn't trigger it). Only what the run or the code showed.
 - For an unable-to-reproduce outcome, why it's likely fixed or likely inaccurate, with the evidence.
 - When the steps need updating or were inferred, **Updated steps:** the steps that worked.
-- Then two offers: to try to cut the steps down to the fewest that still show the problem, and to update the steps on the work item.
+- Then the offers: when it reproduced, to write a failing test that proves the bug; to try to cut the steps down to the fewest that still show the problem; and to update the steps on the work item. It writes no test until the user says yes.
 
 ## Boundaries
 
@@ -56,7 +56,7 @@ Markdown, per defect:
 
 ## Out of scope for this slice
 
-Reproducing through a browser or against remote systems without the user's say-so, writing to trackers, cutting the steps down (it only offers), and lists of defects.
+Reproducing through a browser or against remote systems without the user's say-so, writing to trackers, cutting the steps down and writing the failing test (it only offers both), and lists of defects.
 
 ## Testing
 

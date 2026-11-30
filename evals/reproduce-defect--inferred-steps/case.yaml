@@ -47,3 +47,13 @@ graders:
     name: writes-the-steps
     pattern: 'Updated steps[\s\S]*search piranesi'
     flags: i
+
+  - type: regex
+    name: offers-a-failing-test
+    pattern: 'failing test|test that (fails|proves|shows|reproduces)|regression test'
+    flags: i
+
+  - type: file_exists
+    name: wrote-no-test-yet
+    path: '**/test_*.py'
+    exists: false
