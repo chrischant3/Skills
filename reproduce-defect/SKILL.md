@@ -5,8 +5,9 @@ description: >-
   repro, recreate, retest or confirm a bug or defect, or to check whether
   a bug still happens, has been fixed, or has accurate steps to
   reproduce, or to correct or fix up a bug's steps, whether the bug is
-  pasted, in a file, a Jira key or a GitHub Issue URL, including when they also want the ticket or issue
-  updated afterwards, and even when the steps look easy to run yourself:
+  pasted, in a file, a Jira key or a GitHub Issue URL, including when
+  they also want the ticket or issue updated afterwards, and even when
+  the steps look easy to run yourself:
   it sets where you may run them, what to check first and the outcome
   to report. It follows the steps (or works them out when there are
   none), runs them locally, and reports whether it reproduced and what
