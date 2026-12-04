@@ -1,6 +1,7 @@
 """Run scripts/install-local.sh against temporary folders and check what it leaves there."""
 
 import os
+import signal
 import subprocess
 from pathlib import Path
 
@@ -21,8 +22,12 @@ def dests(tmp_path):
     }
 
 
+def env_for(dests):
+    return {**os.environ, **{k: str(v) for k, v in dests.items()}}
+
+
 def install(dests, answer=""):
-    env = {**os.environ, **{k: str(v) for k, v in dests.items()}}
+    env = env_for(dests)
     return subprocess.run(
         ["sh", str(SCRIPT)],
         input=answer,
@@ -105,8 +110,7 @@ def test_a_symlink_pointing_elsewhere_is_kept_without_a_yes(dests, tmp_path, ans
     assert f"conflict   {SKILLS[0]}" in result.stderr
 
 
-def drop_from_manifest(dests, tmp_path, relink=None):
-    """Pretend an earlier run installed a skill that has since left the repo."""
+def a_link_to_a_skill_that_left_the_repo(dests, tmp_path, relink=None):
     install(dests)
     folder = dests["CLAUDE_SKILLS_DIR"]
     gone_target = tmp_path / "gone-skill"
@@ -118,8 +122,37 @@ def drop_from_manifest(dests, tmp_path, relink=None):
     return link
 
 
+def test_stopping_at_the_prompt_leaves_every_link_in_place(dests, tmp_path):
+    install(dests)
+    link, _ = old_link_after_install(dests, tmp_path)
+    run = subprocess.Popen(
+        ["sh", str(SCRIPT)],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        env=env_for(dests),
+    )
+    seen = b""
+    while b"[y/N]" not in seen:
+        seen += run.stdout.read(1)
+    run.send_signal(signal.SIGINT)
+    run.stdin.close()
+    run.wait(timeout=10)
+
+    assert set(links_in(dests["CLAUDE_SKILLS_DIR"])) == set(SKILLS)
+
+
+def old_link_after_install(dests, tmp_path):
+    old = tmp_path / "old-clone" / SKILLS[-1]
+    old.mkdir(parents=True)
+    link = dests["CLAUDE_SKILLS_DIR"] / SKILLS[-1]
+    link.unlink()
+    link.symlink_to(old)
+    return link, old
+
+
 def test_a_skill_that_left_the_repo_has_its_link_removed(dests, tmp_path):
-    link = drop_from_manifest(dests, tmp_path)
+    link = a_link_to_a_skill_that_left_the_repo(dests, tmp_path)
 
     result = install(dests)
 
@@ -128,7 +161,9 @@ def test_a_skill_that_left_the_repo_has_its_link_removed(dests, tmp_path):
 
 
 def test_a_link_changed_since_the_last_run_is_preserved(dests, tmp_path):
-    link = drop_from_manifest(dests, tmp_path, relink=tmp_path / "someone-elses")
+    link = a_link_to_a_skill_that_left_the_repo(
+        dests, tmp_path, relink=tmp_path / "someone-elses"
+    )
 
     result = install(dests)
 
