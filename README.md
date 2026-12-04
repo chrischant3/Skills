@@ -20,7 +20,7 @@ To install every skill and agent, clone this repository and run:
 scripts/install-local.sh
 ```
 
-It links each skill into `~/.claude/skills/` (Claude Code) and `~/.agents/skills/` (Codex and other agents), and each agent into `~/.claude/agents/`. Because they're links, a `git pull` updates them, so keep the clone where it is. Run the script again after a pull to add new skills and remove ones that have left the repo. It asks before repointing a link that points somewhere else, and leaves a real file or folder of the same name alone. Set `CLAUDE_SKILLS_DIR`, `AGENTS_SKILLS_DIR` or `CLAUDE_AGENTS_DIR` to install somewhere else.
+It links each skill into `~/.claude/skills/` (Claude Code) and `~/.agents/skills/` (Codex and other agents), and each agent into `~/.claude/agents/`. Because they're links, a `git pull` updates them, so keep the clone where it is. Run the script again after a pull to add new skills and remove ones that have left the repo. It asks before repointing a link that points somewhere else, and leaves a real file or folder of the same name alone. If you installed a skill before by copying its folder, delete that copy (and `pr-reviewer.md` from `~/.claude/agents/`) and run the script again, or the old copy stays in use. Set `CLAUDE_SKILLS_DIR`, `AGENTS_SKILLS_DIR` or `CLAUDE_AGENTS_DIR` to install somewhere else.
 
 To install one skill by hand, copy its folder into `~/.claude/skills/` (or a project's `.claude/skills/`). Each `SKILL.md` lists what it needs.
 
