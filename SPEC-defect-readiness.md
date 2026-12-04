@@ -56,6 +56,10 @@ A Markdown report in a fixed layout, written to the reply and, when the user ask
 - Never: write to Jira, Confluence or GitHub. That rules out editing, commenting, transitioning, labelling, linking, and creating tickets, issues or pages. If the user asks, offer the suggested text for them to paste instead.
 - Never: invent missing facts (a version, steps, an expected result), or copy people's names or email addresses into the report.
 
+## Checking an agent's draft before it's filed
+
+Added later: see `SPEC-check-before-filing.md`.
+
 ## Out of scope for this slice
 
 HTML and CSV or Excel output, team-specific readiness definitions, and feeding results into defect-pattern-analysis's clarity signals.

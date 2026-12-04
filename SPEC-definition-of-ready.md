@@ -102,6 +102,10 @@ Structure tests (no model, no network): frontmatter and description, links resol
 - Structure tests pass with the network blocked; `ruff` and the existing suites pass.
 - `SKILL.md` follows `docs/skill-anatomy.md`.
 
+## Checking an agent's draft before it's filed
+
+Added later: see `SPEC-check-before-filing.md`.
+
 ## Later versions
 
 - **Fetch Jira tickets through the Atlassian MCP.** A prompt like "using /definition-of-ready assess jira ticket WI-2031" fetches the ticket when the Atlassian MCP is available, and asks for the text when it isn't.
