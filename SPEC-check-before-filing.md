@@ -19,12 +19,12 @@ Success: an agent that's about to file loads the right skill on its draft withou
 
 ### Both skills
 
-- **Description:** add the agent case as its own instruction: "Before you file a new issue, story or task (bug or defect) you've drafted, check the draft with this skill first." Put as a clause at the end of the "Use when someone asks…" sentence, Sonnet didn't load definition-of-ready. Each description stays under 1024 characters and keeps its "Not for" clause. Writing a work item from nothing is still out of scope. Checking a draft is in scope.
+- **Description:** add the agent case as its own instruction: "Before you file a new issue, story or task (bug or defect) you've drafted, check the draft with this skill first." When this was a clause at the end of the "Use when someone asks…" sentence, Sonnet didn't load definition-of-ready, so it's a sentence of its own. Each description stays under 1024 characters and keeps its "Not for" clause. Writing a work item from nothing is still out of scope. Checking a draft is in scope.
 - **Step 1, getting the item:** a draft the agent wrote in this conversation counts as pasted text. Assess it the same way as any other item.
 - **A draft about to be filed:** add one short section to each skill, saying that:
   - the report and the verdict or confidence are unchanged;
   - it ends with **Before filing**: the facts to ask the user for, in the same order as the report's fix list, then "revise the draft and run this check again";
-  - a fact the agent can find for itself (from the repo, a log, a test run, the conversation) isn't asked for. The agent adds it to the draft, says where it came from, then checks again;
+  - a fact the agent can find for itself (from the repo, a log, a test run, the conversation) isn't asked for. The agent adds it to the draft with `(source: …)`, then checks again. A guessed detail becomes `[TBC: <question>]`, the same markers refine-to-ready uses, described inline so each skill works alone;
   - it's ready to file when the verdict is Ready or Ready with questions (`definition-of-ready`), or the confidence is High (`defect-readiness`). Anything less is filed only if the user says so.
 - **Rules:** "never invent facts" also applies to the agent's own draft. A detail the agent guessed counts as a gap.
 
@@ -34,7 +34,7 @@ Success: an agent that's about to file loads the right skill on its draft withou
 
 ### defect-readiness
 
-- The read-only rule stays as it is. Add one line: checking a draft isn't creating a ticket. The skill still doesn't file it and doesn't offer to. It gives the **Before filing** list.
+- The read-only rule is scoped to the skill's own actions ("itself"), with one line added: checking a draft isn't creating a ticket. The skill still doesn't file it and doesn't offer to. It gives the **Before filing** list.
 
 ## Project structure
 

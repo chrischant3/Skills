@@ -103,7 +103,7 @@ For **Ready**, say the item can go to development.
 
 When the item is a new issue that hasn't been filed yet, the results and the verdict don't change. Before the offer, add **Before filing**:
 
-1. The facts to ask the user for, in the order of "Fix first". A fact you can find yourself (in the repo, a log, a test run or this conversation) isn't asked for: add it to the draft, say where it came from, and leave it out of the list.
+1. The facts to ask the user for, in the order of "Fix first". A fact you can find yourself (in the repo, a log, a test run or this conversation) isn't asked for: add it to the draft followed by `(source: <where you found it>)`, and leave it out of the list. Replace each detail you guessed or estimated with `[TBC: <question for the user>]`, and ask that question. Step 3 already reads these placeholders as Not met.
 2. Then say you'll revise the draft and run this check again.
 
 The draft is ready to file when the verdict is Ready or Ready with questions. File it with gaps only if the user says so. This skill doesn't file it: filing happens after the check, outside this skill.
