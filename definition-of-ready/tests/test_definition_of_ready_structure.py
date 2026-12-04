@@ -140,6 +140,19 @@ def test_the_verdict_step_names_exactly_three_verdicts():
     assert verdicts == ["Ready", "Ready with questions", "Not ready"]
 
 
+def test_description_says_to_check_a_draft_before_filing_it():
+    front = " ".join(frontmatter(SKILL).split())
+    assert "Before you file a new issue, story or task you've drafted" in front
+
+
+def test_a_draft_gets_a_before_filing_list_and_is_ready_only_when_the_verdict_is():
+    draft = step(6)
+    assert "**Before filing**" in draft
+    assert "run this check again" in draft
+    assert "ready to file when the verdict is Ready or Ready with questions" in draft
+    assert "only if the user says so" in draft
+
+
 def test_the_skill_asks_for_the_text_when_it_cant_read_a_ticket_key():
     assert re.search(r"ask the user to paste", step(1))
 
