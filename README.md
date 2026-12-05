@@ -14,7 +14,15 @@ Claude skills that package a repeatable workflow, so that anyone can install one
 | [rules-audit](rules-audit/SKILL.md) | Audits instructions given to coding agents (AGENTS.md, CLAUDE.md, skills, system prompts) for prompt engineering practice and security, including hidden content and secrets. |
 | [verifier](verifier/SKILL.md) | Checks claims about finished work and writes an evidence-backed Pass, Fail or Inconclusive verdict. |
 
-To use a skill, copy its folder into `~/.claude/skills/` (or a project's `.claude/skills/`). Each `SKILL.md` lists what it needs.
+To install every skill and agent, clone this repository and run:
+
+```sh
+scripts/install-local.sh
+```
+
+It links each skill into `~/.claude/skills/` (Claude Code) and `~/.agents/skills/` (Codex and other agents), and each agent into `~/.claude/agents/`. Because they're links, a `git pull` updates them, so keep the clone where it is. Run the script again after a pull to add new skills and remove ones that have left the repo. It asks before repointing a link that points somewhere else, and leaves a real file or folder of the same name alone. If you installed a skill before by copying its folder, delete that copy (and `pr-reviewer.md` from `~/.claude/agents/`) and run the script again, or the old copy stays in use. Set `CLAUDE_SKILLS_DIR`, `AGENTS_SKILLS_DIR` or `CLAUDE_AGENTS_DIR` to install somewhere else.
+
+To install one skill by hand, copy its folder into `~/.claude/skills/` (or a project's `.claude/skills/`). Each `SKILL.md` lists what it needs.
 
 Install definition-of-ready and refine-to-ready together: one judges an item and the other fixes it, and they hand over to each other. Each still works alone. Without refine-to-ready, definition-of-ready offers to draft the fixes itself. Without definition-of-ready, refine-to-ready re-checks its own work and says so, which loses the second opinion from the skill that owns the rules.
 
@@ -24,7 +32,7 @@ Install definition-of-ready and refine-to-ready together: one judges an item and
 | --- | --- |
 | [pr-reviewer](agents/pr-reviewer.md) | Reviews a pull request, branch or diff without changing anything, and returns labelled findings with a verdict: Accept, Accept with minor changes, Revise, or Could not review. |
 
-To use an agent, copy its file into `~/.claude/agents/` (or a project's `.claude/agents/`). It needs the `gh` command line tool, signed in, to read pull requests.
+The install script links the agent. To install it by hand, copy its file into `~/.claude/agents/` (or a project's `.claude/agents/`). It needs the `gh` command line tool, signed in, to read pull requests.
 
 ## How well the skills work
 
