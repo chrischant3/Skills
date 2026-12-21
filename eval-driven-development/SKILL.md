@@ -44,7 +44,7 @@ Evals borrow the spirit of test-driven development, but they are not unit tests.
 The steps name no tool. Commands and file formats for the runner in use are in a reference file:
 
 - `claude plugin eval`: [references/claude-plugin-eval.md](references/claude-plugin-eval.md)
-- Whitney: planned. It will add models from other providers.
+- Whitney: [references/whitney.md](references/whitney.md). Use it for models from other providers, and for checks on what the agent did (commits, files, tool calls).
 
 ### 1. Write the standard first
 

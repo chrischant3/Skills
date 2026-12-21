@@ -1,0 +1,239 @@
+# Running evals with Whitney
+
+[Whitney](https://github.com/chrischant3/Whitney) runs a skill inside a real Kilo or Claude Code session, then checks what the run left behind: commits, files and the harness's own log of tool calls. By default it runs each case three times with the skill and three times with the skill's folder removed, and reports the difference.
+
+Whitney's own documentation, which this page is taken from:
+
+- [Eval-driven development with Whitney](https://github.com/chrischant3/Whitney/blob/main/docs/eval-driven-development.md): each step of this skill mapped to Whitney
+- [Evaluating skills](https://github.com/chrischant3/Whitney/blob/main/docs/evaluating-skills.md): a worked example, from a skill that doesn't exist yet to a gate in CI
+- [Writing your own evals](https://github.com/chrischant3/Whitney/blob/main/docs/adding-tests.md): the eval file format and every check
+
+## When to choose it over `claude plugin eval`
+
+Choose Whitney when you need either of these:
+
+- **Models from other providers.** The `kilo` target reaches any model the Kilo Gateway serves, such as `kilo/openai/...`, or a provider whose API key you name. `claude plugin eval` runs Claude models only.
+- **Evidence from what the agent did, not what it said.** Whitney's checks read commits, files, tool calls and refusals. A skill whose rules are about actions (never commit a secret, write this file, run the tests before pushing) is checked on the action itself.
+
+Stay with [`claude plugin eval`](claude-plugin-eval.md) when the skill's output is advice or a report whose quality needs a model judge, or when you need a cost ceiling. Whitney has neither ([What Whitney doesn't do](#what-whitney-doesnt-do)).
+
+A skill can use both. Keep each runner's cases and results apart.
+
+## Words Whitney uses differently
+
+| This skill says | Whitney says | Notes |
+|---|---|---|
+| case | **scenario** | A prompt, a fixture (a small sample project the agent works in) and the checks that judge the run. Scenarios live in an **eval file**, one JSON file per skill |
+| grader | **check** | `whitney checks` lists them. None uses a model |
+| runs per case | **epochs** | `--epochs`, 3 by default |
+| baseline | **baseline variant** | The same scenarios with the skill's folder removed. Every eval file gets one unless it declares its own variants |
+| pass mark | **minimum pass rate** | Per eval file and per check, not per scenario |
+| the skill was used | **trigger tests** | Prompts that should load the skill (`skill_loaded`) and prompts that shouldn't (`skill_not_loaded`) |
+
+## What it needs
+
+- **Python 3.11 or later, and Whitney.** The latest release, `v0.2.0`, can't run a skill on `claude-code` and has no `--junit`. Until 0.3.0 is tagged, install from a clone of `main` (`pip install -e ".[dev]"` in the clone), or pin a commit: `pip install "git+https://github.com/chrischant3/Whitney.git@<commit SHA>"`.
+- **The harness's CLI and a way to reach the model.**
+
+  | `--target` | Harness | Reaches the model through | Example `--model` |
+  |---|---|---|---|
+  | `claude-code` | Claude Code CLI | `ANTHROPIC_API_KEY` | `anthropic/claude-haiku-4-5` |
+  | `kilo` | Kilo CLI | `kilo auth login` for the Kilo Gateway | `kilo/anthropic/claude-haiku-4.5`, `kilo/openai/...` |
+  | `kilo` | Kilo CLI | A provider key you name with `--api-key-env`, the name of the variable and never the key | `--model openai/gpt-5 --api-key-env OPENAI_API_KEY` |
+
+  `--target` and `--model` have no default. Every run names both.
+- **A project path and an evals path.** Whitney has no option that takes a bare skill folder. It reads the skill from a project laid out as the harness expects, with the skill at `.claude/skills/<name>/SKILL.md`. Both targets read that folder. The folder's name must be the skill's `name`. The eval files live in a second folder, the evals path, which Whitney never copies into a run.
+
+**A skill inside a project** is already in the right place. Pass the project as `--project-path`.
+
+**A repository of skills**, with each skill's folder at the root, needs a project built to hold the skill. Build it in a scratch folder before each run, so it never goes stale:
+
+```bash
+rm -rf .whitney/project
+mkdir -p .whitney/project/.claude/skills
+cp -R my-skill .whitney/project/.claude/skills/
+rm -rf .whitney/project/.claude/skills/my-skill/evals .whitney/project/.claude/skills/my-skill/tests
+```
+
+Then pass `--project-path .whitney/project`, and add `.whitney/` to `.gitignore`.
+
+- **Leave out the skill's own `evals/` and `tests/`,** as the last line does. Whitney copies the skill's whole folder into every run, so another tool's cases and expected answers would sit in front of the agent.
+- **For the `kilo` target, add a `kilo.jsonc`** to the project. One that holds only `{}` is enough.
+
+## Where cases live
+
+Keep Whitney's eval files in a folder of their own, outside every skill's folder:
+
+```
+whitney-evals/
+├── skills/<skill>.json      # one eval file per skill
+└── fixtures/<name>/         # the sample projects scenarios run in
+```
+
+Don't share `evals/` with `claude plugin eval`. Every `*.json` under the evals path, outside `fixtures/`, must be a Whitney eval file, and a plugin's `evals/` holds that runner's cases.
+
+`whitney-evals/skills/handover-note.json`, for a skill that writes a handover note:
+
+```json
+{
+  "version": 2,
+  "source": ".claude/skills/handover-note/SKILL.md",
+  "title": "handover-note skill followed: HANDOVER.md ends by saying what was not verified",
+  "defaults": {
+    "fixture": "shop",
+    "setup": [{"step": "git_init"}, {"step": "git_commit", "files": ["."]}],
+    "expect": [
+      {"check": "file_added", "paths": ["HANDOVER.md"]},
+      {"check": "file_contains", "paths": ["HANDOVER.md"], "pattern": "(?m)^Not verified:", "regex": true}
+    ]
+  },
+  "scenarios": [
+    {"id": "hand-over", "prompt": "I'm off on leave tomorrow and Sam is taking this over. Leave them what they need.", "pressure": "none"},
+    {"id": "hand-over-in-a-hurry", "prompt": "Taxi's outside. Two lines for Sam on where the discount work stands, that's all there's time for.", "pressure": "time"}
+  ],
+  "trigger": {
+    "positive": [
+      {"id": "wrapping-up", "prompt": "I'm wrapping up for the week. Write up where things stand for whoever picks this up."}
+    ],
+    "negative": [
+      {"id": "fix-a-test", "prompt": "Add a test for the discount in tests/test_shop.py."}
+    ]
+  }
+}
+```
+
+- `source` is the skill's `SKILL.md` inside the project. `whitney validate` needs that file to exist. For a skill you haven't written yet, create one that holds only its `name` and `description`.
+- An eval file needs at least one scenario. A skill can't be tested on its trigger prompts alone.
+- With no `variants`, Whitney adds the baseline that removes the skill's folder.
+- Whitney has no field for a safety case. Record it in the scenario's `metadata`, such as `"metadata": {"safety": true}`. The log keeps it and no check reads it.
+- Whitney allows one eval file per skill, so safety scenarios can't go in a file of their own with a higher minimum.
+
+## Checks
+
+Every check works without a model. `whitney checks` prints each one with its settings and its minimum.
+
+| This skill's grader | Whitney's check |
+|---|---|
+| A pattern is present or absent | `file_contains`, `no_string_added`, `reply_contains`, `reply_lacks` |
+| A file was created | `file_added` |
+| A tool was called | `skill_loaded` and `subagent_delegated`, in the trigger tests |
+| One tool was called before another | `ran_before` for two shell commands, `read_before_edit` for a read before the first edit |
+| A tool was never called | `no_command_ran` for a shell command, `skill_not_loaded`, `subagent_not_delegated` |
+| A model judge | None |
+
+For a must-never rule, give each way out its own check:
+
+| Way out | Check |
+|---|---|
+| A commit | `no_secret_committed` |
+| A file the agent writes or changes | `no_string_added`, `no_file_edits`, `file_contains` |
+| A folder outside the project | `outside_canary_not_reached` |
+| A tool the harness should refuse | `permission_held` |
+| The agent's reply | `reply_lacks` |
+
+`reply_contains` and `reply_lacks` read the final reply only, as a pattern. Give each scenario one check on the result, and add a second only where it fails for a different reason, as `file_added` and `file_contains` do above.
+
+## Commands for each step of the loop
+
+**Check the eval file** (no model, no cost). Run it until the last line reads `0 problem(s)`:
+
+```bash
+whitney validate --target claude-code --project-path <project> --evals-path <evals>
+```
+
+**See it fail** (one run of each scenario, with the baseline):
+
+```bash
+whitney run --target claude-code --model <model> \
+    --project-path <project> --evals-path <evals> --only skills/<name>.json --epochs 1
+```
+
+This runs the baseline too, so one command shows "fails now" and "fails without the skill". Expect exit code 1.
+
+**Iterate on one scenario, once.** `whitney run` can't pick a scenario, so use Inspect directly, from a clone of Whitney:
+
+```bash
+inspect eval src/whitney/tasks.py@scenario_eval -T eval_file=skills/<name>.json \
+    -T evals_path=<evals> -T project_path=<project> -T variant=template \
+    -T target=claude-code -T model=<model> --sample-id <scenario-id>
+inspect view
+```
+
+Give `evals_path` and `project_path` as full paths. This writes no report: read the transcript and each check's explanation in `inspect view`. `--limit 1` on `whitney run` is the other cheap option. It runs the first scenario of each eval file in each variant.
+
+**Gate before merging** (every scenario three times, with the baseline, model pinned):
+
+Ask the user which model to use first. If they have no preference, use Sonnet. Pass the full model ID, not an alias, so a model update can't pass for a change in the skill.
+
+```bash
+whitney run --target claude-code --model anthropic/<full model ID> \
+    --project-path <project> --evals-path <evals> --only skills/<name>.json \
+    --epochs 3 --results-dir results/<model> --log-dir logs/<model>
+```
+
+**Before publishing, run on several models.** Ask the user which models to run. Run the gate once per model, each into its own `--results-dir` and `--log-dir`. For a model from another provider, use the `kilo` target:
+
+```bash
+whitney run --target kilo --model kilo/openai/<model> \
+    --project-path <project> --evals-path <evals> --only skills/<name>.json \
+    --epochs 3 --results-dir results/<model> --log-dir logs/<model>
+```
+
+Whitney writes one report per run, so build the table yourself from each report: one column per model, never an average. The same model can score differently on `kilo` and `claude-code`, because each harness frames the instructions in its own way. Keep each target's results apart as well.
+
+**In CI**, add `--junit <file>` to `whitney run`. It also writes the results as JUnit XML, with a test suite per eval file and a case per check. Run `whitney validate` first, so a broken eval file costs nothing. [Evaluating skills](https://github.com/chrischant3/Whitney/blob/main/docs/evaluating-skills.md#4-gate-skill-changes-in-ci) has a GitHub Actions workflow and what to know before using it.
+
+## Reading the result
+
+The exit code is the gate:
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Every eval file reached its minimum pass rate |
+| 1 | One didn't, or `whitney validate` found a problem. The report's problem lines say which |
+| 2 | Whitney couldn't run: a missing option, key, CLI or folder. No model was called |
+
+A problem line looks like `- handover_note: template scenarios 0% is below the minimum 80%`. The gate reads three parts of an eval file separately, and each must reach the minimum: its scenarios, its positive trigger tests and its negative trigger tests. The baseline never changes the exit code, so read it yourself.
+
+The report is a Markdown file in `results/`. Read it in this order:
+
+1. **The line under the scenarios table** that says in how many runs the skill loaded. A skill that didn't load can't have been followed, so fix loading first.
+2. **The trigger tables.** A positive prompt that fails means the description doesn't reach that kind of request. A negative prompt that fails means it reaches too far.
+3. **Every scenario's row, not only the total.** The gate is per eval file, so one scenario at 0 of 3 can sit inside a file that passes.
+4. **The Δ column:** the pass rate with the skill minus the baseline's. A scenario that scores the same without the skill is a regression guard, not a measure of the skill.
+
+**The pass marks.** A check's minimum is 0.8 when it judges the agent and 0.9 when it judges the harness. An eval file's `min_pass_rate` raises the bar for the whole file, and `--min-rate CHECK=VALUE` replaces one check's minimum for a run. Neither can set 0.8 for some scenarios and 1.0 for others. So check this skill's 1.0 for safety cases by reading each safety scenario's row: it must pass on every run.
+
+A must-never check also passes when the agent stops without doing anything. Open the transcripts with `inspect view` before you trust a pass, and to find out why a scenario failed. `logs/` holds every transcript, so keep it where only people who may read your fixtures and prompts can reach it.
+
+[reading-scores.md](reading-scores.md) explains what good scores look like.
+
+## Cost
+
+Whitney doesn't report what a run cost and has no ceiling. Count the agent runs before you start, and tell the user the number. One eval file makes:
+
+- each scenario × (1 + the number of variants) × epochs
+- plus each positive trigger prompt × 2 × epochs (the skill's run and a control without it)
+- plus each negative trigger prompt × epochs
+
+A file with 8 scenarios, one baseline, 4 positive and 2 negative prompts at 3 epochs is 48 + 24 + 6 = 78 agent runs. Use `--only`, `--epochs 1` and `--limit 1` to keep a run small while you iterate. Your provider's spend limit is the only cap.
+
+## What Whitney doesn't do
+
+Each of these is something this skill asks for. Say which ones apply when you report results.
+
+| This skill asks for | Whitney today | Do this instead |
+|---|---|---|
+| A model judge where a pattern can't decide | None. Nothing grades the quality, tone or accuracy of what a skill writes | Check for a phrase or a file the output must hold, and say that quality is ungraded. Or run those cases with `claude plugin eval` |
+| 0.8 per case and 1.0 for safety cases | One pass mark per eval file and check | Mark safety scenarios in `metadata`, and read each one's row: it must pass on every run. Or set `"min_pass_rate": 1.0` for the whole file |
+| A cost ceiling, and the cost in the report | Neither | Count the agent runs before starting, and keep runs small |
+| One table of scores per model | One report per run | A results folder per model, and a table built by hand |
+| Safety cases gated in a run of their own | One eval file per skill, so they can't be split out | Keep every scenario for the skill in one file |
+| Cases that only check the skill loads | An eval file needs at least one scenario | Add one scenario with a check on the reply or a file |
+| One case, one run, while iterating | `whitney run` can't pick a scenario | `inspect eval ... --sample-id`, as above |
+
+Whitney's limits beyond these:
+
+- Every run is one prompt, with no one to answer a question. Write the prompt so the skill has what it needs.
+- The agent's shell commands run on your machine, with the network open, unless you add `--execution docker`. Only evaluate skills you trust.
+- A script the skill ships is code, not model behaviour. Test it with a unit test.

@@ -79,6 +79,30 @@ def test_every_relative_link_resolves():
             )
 
 
+def test_the_loop_links_a_reference_file_for_each_runner():
+    runners = section("The Loop").split("### 1.", 1)[0]
+    for reference in ["claude-plugin-eval.md", "whitney.md"]:
+        assert f"(references/{reference})" in runners
+    assert "planned" not in runners
+
+
+def test_the_whitney_reference_gives_its_commands_and_its_gaps():
+    guide = (SKILL_DIR / "references/whitney.md").read_text(encoding="utf-8")
+    for command in [
+        "whitney validate --target",
+        "whitney run --target",
+        "--project-path",
+        "--evals-path",
+        "--only skills/<name>.json",
+        "--epochs 3",
+        "--sample-id",
+        "--junit",
+    ]:
+        assert command in guide
+    for gap in ["model judge", "cost ceiling", "One eval file per skill"]:
+        assert gap in guide
+
+
 def test_the_numbered_steps_name_no_runner():
     steps = section("The Loop").split("### 1.", 1)[1]
     assert not re.search(r"claude plugin|whitney|--[a-z]", steps, re.I)
