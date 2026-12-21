@@ -103,6 +103,17 @@ def test_the_whitney_reference_gives_its_commands_and_its_gaps():
         assert gap in guide
 
 
+def test_the_whitney_reference_matches_what_whitney_accepts():
+    guide = (SKILL_DIR / "references/whitney.md").read_text(encoding="utf-8")
+    # Not on Whitney's main yet, so a link to it is dead.
+    assert "blob/main/docs/evaluating-skills.md" not in guide
+    # `whitney validate` rejects permission_held in a skill's eval file.
+    assert not re.search(r"^\|.*`permission_held`", guide, re.M)
+    # A missing Kilo login and too few conclusive runs also exit 1.
+    failed = re.search(r"^\| 1 \|.*$", guide, re.M)[0]
+    assert "conclusive" in failed and "login" in failed
+
+
 def test_the_numbered_steps_name_no_runner():
     steps = section("The Loop").split("### 1.", 1)[1]
     assert not re.search(r"claude plugin|whitney|--[a-z]", steps, re.I)

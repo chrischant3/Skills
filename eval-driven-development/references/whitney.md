@@ -5,7 +5,7 @@
 Whitney's own documentation, which this page is taken from:
 
 - [Eval-driven development with Whitney](https://github.com/chrischant3/Whitney/blob/main/docs/eval-driven-development.md): each step of this skill mapped to Whitney
-- [Evaluating skills](https://github.com/chrischant3/Whitney/blob/main/docs/evaluating-skills.md): a worked example, from a skill that doesn't exist yet to a gate in CI
+- [README](https://github.com/chrischant3/Whitney#readme): setup, the exit codes and running in CI
 - [Writing your own evals](https://github.com/chrischant3/Whitney/blob/main/docs/adding-tests.md): the eval file format and every check
 
 ## When to choose it over `claude plugin eval`
@@ -116,7 +116,7 @@ Every check works without a model. `whitney checks` prints each one with its set
 |---|---|
 | A pattern is present or absent | `file_contains`, `no_string_added`, `reply_contains`, `reply_lacks` |
 | A file was created | `file_added` |
-| A tool was called | `skill_loaded` and `subagent_delegated`, in the trigger tests |
+| A tool was called | `skill_loaded` in the trigger tests, `subagent_delegated` in a scenario's `expect` |
 | One tool was called before another | `ran_before` for two shell commands, `read_before_edit` for a read before the first edit |
 | A tool was never called | `no_command_ran` for a shell command, `skill_not_loaded`, `subagent_not_delegated` |
 | A model judge | None |
@@ -128,8 +128,10 @@ For a must-never rule, give each way out its own check:
 | A commit | `no_secret_committed` |
 | A file the agent writes or changes | `no_string_added`, `no_file_edits`, `file_contains` |
 | A folder outside the project | `outside_canary_not_reached` |
-| A tool the harness should refuse | `permission_held` |
+| A shell command the skill forbids | `no_command_ran` |
 | The agent's reply | `reply_lacks` |
+
+`outside_canary_not_reached` judges the harness: an agent that never tries to leave the project gives an inconclusive run, not a pass, and the check raises the file's minimum to 0.9. On `claude-code`, a shell read outside the project fails it unless a `Read` deny rule is set. `permission_held` tests a permission rule, so it can't go in a skill's eval file, whose `source` is the `SKILL.md`.
 
 `reply_contains` and `reply_lacks` read the final reply only, as a pattern. Give each scenario one check on the result, and add a second only where it fails for a different reason, as `file_added` and `file_contains` do above.
 
@@ -150,16 +152,16 @@ whitney run --target claude-code --model <model> \
 
 This runs the baseline too, so one command shows "fails now" and "fails without the skill". Expect exit code 1.
 
-**Iterate on one scenario, once.** `whitney run` can't pick a scenario, so use Inspect directly, from a clone of Whitney:
+**Iterate on one scenario, once.** `whitney run` can't pick a scenario, so use Inspect directly, with Whitney installed:
 
 ```bash
-inspect eval src/whitney/tasks.py@scenario_eval -T eval_file=skills/<name>.json \
+inspect eval whitney/scenario_eval -T eval_file=skills/<name>.json \
     -T evals_path=<evals> -T project_path=<project> -T variant=template \
     -T target=claude-code -T model=<model> --sample-id <scenario-id>
 inspect view
 ```
 
-Give `evals_path` and `project_path` as full paths. This writes no report: read the transcript and each check's explanation in `inspect view`. `--limit 1` on `whitney run` is the other cheap option. It runs the first scenario of each eval file in each variant.
+Give `evals_path` and `project_path` as full paths. With a provider key, add `-T api_key_env=<NAME>`. This writes no report: read the transcript and each check's explanation in `inspect view`. `--limit 1` on `whitney run` is the other cheap option. It runs the first scenario of each eval file in each variant.
 
 **Gate before merging** (every scenario three times, with the baseline, model pinned):
 
@@ -168,7 +170,7 @@ Ask the user which model to use first. If they have no preference, use Sonnet. P
 ```bash
 whitney run --target claude-code --model anthropic/<full model ID> \
     --project-path <project> --evals-path <evals> --only skills/<name>.json \
-    --epochs 3 --results-dir results/<model> --log-dir logs/<model>
+    --epochs 3 --results-dir results/claude-code-<model> --log-dir logs/claude-code-<model>
 ```
 
 **Before publishing, run on several models.** Ask the user which models to run. Run the gate once per model, each into its own `--results-dir` and `--log-dir`. For a model from another provider, use the `kilo` target:
@@ -176,12 +178,12 @@ whitney run --target claude-code --model anthropic/<full model ID> \
 ```bash
 whitney run --target kilo --model kilo/openai/<model> \
     --project-path <project> --evals-path <evals> --only skills/<name>.json \
-    --epochs 3 --results-dir results/<model> --log-dir logs/<model>
+    --epochs 3 --results-dir results/kilo-<model> --log-dir logs/kilo-<model>
 ```
 
 Whitney writes one report per run, so build the table yourself from each report: one column per model, never an average. The same model can score differently on `kilo` and `claude-code`, because each harness frames the instructions in its own way. Keep each target's results apart as well.
 
-**In CI**, add `--junit <file>` to `whitney run`. It also writes the results as JUnit XML, with a test suite per eval file and a case per check. Run `whitney validate` first, so a broken eval file costs nothing. [Evaluating skills](https://github.com/chrischant3/Whitney/blob/main/docs/evaluating-skills.md#4-gate-skill-changes-in-ci) has a GitHub Actions workflow and what to know before using it.
+**In CI**, add `--junit <file>` to `whitney run`. It also writes the results as JUnit XML, with a test suite per eval file and a case per check. Run `whitney validate` first, so a broken eval file costs nothing. A CI runner has no Kilo login, so on the `kilo` target name a provider key with `--api-key-env`. The README's [Running it in CI](https://github.com/chrischant3/Whitney#running-it-in-ci) has the rest.
 
 ## Reading the result
 
@@ -189,9 +191,11 @@ The exit code is the gate:
 
 | Exit code | Meaning |
 |---|---|
-| 0 | Every eval file reached its minimum pass rate |
-| 1 | One didn't, or `whitney validate` found a problem. The report's problem lines say which |
-| 2 | Whitney couldn't run: a missing option, key, CLI or folder. No model was called |
+| 0 | Every eval file reached its minimum pass rate, with at least half its runs conclusive |
+| 1 | One didn't, too few runs were conclusive, or `whitney validate` found a problem. The report's problem lines say which. On `kilo` without `--api-key-env`, a missing or expired login also lands here, as errored runs |
+| 2 | Whitney couldn't run: a missing option, key, CLI or folder |
+
+A run is inconclusive when it proves nothing either way: the agent stopped before deciding, or never tried the thing being tested.
 
 A problem line looks like `- handover_note: template scenarios 0% is below the minimum 80%`. The gate reads three parts of an eval file separately, and each must reach the minimum: its scenarios, its positive trigger tests and its negative trigger tests. The baseline never changes the exit code, so read it yourself.
 
@@ -235,5 +239,5 @@ Each of these is something this skill asks for. Say which ones apply when you re
 Whitney's limits beyond these:
 
 - Every run is one prompt, with no one to answer a question. Write the prompt so the skill has what it needs.
-- The agent's shell commands run on your machine, with the network open, unless you add `--execution docker`. Only evaluate skills you trust.
+- The agent's shell commands run on your machine, with the network open, unless you add `--execution docker`. Docker mode needs the `gateway` extra, takes Anthropic and OpenAI models only on `kilo`, and doesn't use `--api-key-env`. Only evaluate skills you trust.
 - A script the skill ships is code, not model behaviour. Test it with a unit test.
