@@ -126,7 +126,7 @@ Record the scores as a table with one column per model, for example:
 |---|---|---|---|
 | keeps-action-items | 1.00 | 1.00 | 0.67 |
 
-Each model's `aggregates.overallScore` and each case's `aggregates.score` in its result file give these numbers. Opus costs the most per run and Haiku the least, so set the cost ceiling per model. `claude plugin eval` runs Claude models only; models from other providers will come with Whitney.
+Each model's `aggregates.overallScore` and each case's `aggregates.score` in its result file give these numbers. Opus costs the most per run and Haiku the least, so set the cost ceiling per model. `claude plugin eval` runs Claude models only. For models from other providers, run the gate with Whitney: [whitney.md](whitney.md).
 
 The tool has one `--threshold` per run, so tag safety cases `safety` and gate them in a second run at 1.0.
 
