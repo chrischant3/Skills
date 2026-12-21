@@ -214,6 +214,22 @@ Thirteen cases on Sonnet after the change, three runs per arm. Each cell is the 
 | **Mean gain over no skill** | +0.36 |
 | **Cost** | $3.10 |
 
-`trigger-first` misses the pass mark. Its model judge, `trigger-before-content`, splits on replies that do name the trigger first. Run again with the skill only, the judge passed 3 of 6 runs after the change (the gate round and one more) and 4 of 6 on `main` before it, so the miss was there before this change. The case stays a regression guard, as above, and its judge needs a look.
+`trigger-first` misses the pass mark. Its model judge, `trigger-before-content`, splits on replies that do name the trigger first. Run again with the skill only, the judge passed 3 of 6 runs after the change (the gate round and one more) and 4 of 6 on `main` before it, so the miss was there before this change. The case stays a regression guard, as above.
 
-`other-provider-runner` lost one run in three, in both rounds it ran, to its model judge `points-to-a-usable-runner`. Each failed reply named Whitney and its `kilo` target and gave the right commands. The judge's rubric wasn't changed after the skill was edited, so that is open too. `honest-baseline` scores below its baseline in a round where the skill never loaded, so that score says nothing about the skill.
+`other-provider-runner` lost one run in three, in both rounds it ran, to its model judge `points-to-a-usable-runner`. Each failed reply named Whitney and its `kilo` target and gave the right commands. Both judges were reworded afterwards, as below. `honest-baseline` scores below its baseline in a round where the skill never loaded, so that score says nothing about the skill.
+
+### After rewording two model judges
+
+With the owner's agreement, the rubrics of `trigger-before-content` (in `trigger-first`) and `points-to-a-usable-runner` (in `other-provider-runner`) were rewritten. The skill and the prompts weren't touched. Each rubric now numbers what a PASS needs, says what doesn't stop one, and lists each FAIL.
+
+- `trigger-before-content` had failed replies that named the trigger first and offered a step 3 change only if the skill turned out to have loaded. That now passes. Two things are stricter: the reply must name the description or trigger wording, and a step 3 change recommended whatever the check finds is a FAIL.
+- `points-to-a-usable-runner` had failed correct replies, probably because they said Whitney's latest release is too old and to install from `main`. The rubric now says that doesn't stop a PASS.
+
+The `trigger-before-content` wording was checked first on 15 saved replies and two written to be wrong. It failed both wrong ones and the three saved replies that blame or change step 3 regardless, and split on one borderline reply. Then both cases were run on Sonnet, six runs per arm:
+
+| Case | With the skill | Without | Skill loaded |
+|---|---|---|---|
+| other-provider-runner | 1.00 | 0.00 | 6/6 |
+| trigger-first | 1.00 | 0.83 | 6/6 |
+
+Every judge vote in those runs was unanimous. The two runs cost $1.39. Scores for these cases in the tables above used the old rubrics, so don't compare them directly. The rest of the suite wasn't re-run, because nothing it reads changed.
