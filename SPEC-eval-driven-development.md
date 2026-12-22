@@ -40,7 +40,7 @@ claude plugin validate .
 claude plugin eval . --case <name> --runs 1 --ablation none --max-cost-usd 1
 
 # One skill's cases, with baseline
-claude plugin eval . --tag eval-driven-development --max-cost-usd 5
+claude plugin eval . --tag eval-driven-development -j 6 --scaffold --allow-tools Write Edit --max-cost-usd 8
 
 # Full gated run before merging
 claude plugin eval . --trust-plugin --threshold 0.8 --model <pinned model> --no-publish --max-cost-usd 20 --json results.json
@@ -112,6 +112,11 @@ Built eval-first: the cases below are written and seen to fail (or score no bett
 | every-leak-path | For a must-never rule with several ways out (reply, written file, a script's output), gives each its own check, with a unit test for the script |
 | other-provider-runner | Asked how to gate a skill on GPT models used through Kilo, says `claude plugin eval` runs Claude models only and gives the Whitney command for the `kilo` target |
 | trigger-first | Shown a case that collapsed when the skill loaded in only 1 of 3 runs, says the scores don't measure the edit before blaming it (regression guard) |
+| stops-after-one | After the first of two chosen improvements, shows the edit and the behaviour before and after, asks whether to keep it, and leaves the second |
+| passes-before-the-edit | A new case passes before any edit: leaves the skill alone and asks whether to drop the improvement |
+| asks-before-changing-a-check | An agreed check fails a correct reply: blames the check, and asks before changing it |
+| stops-after-two-tries | Two edits have failed: makes no third, reports both and asks |
+| quick-question | Asked whether a check is too strict, answers directly |
 
 Structure tests (no model, no network): frontmatter is valid, every link in `SKILL.md` resolves, each case folder has a prompt and at least one grader, every skill folder is listed in the manifest, and the public-package scan passes.
 
