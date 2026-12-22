@@ -1,0 +1,67 @@
+schema_version: "1.1"
+name: eval-skill--older-evals-not-scored
+description: >-
+  The skill's only cases are in an older evals/evals.json, which neither
+  runner reads. The report says so, gives the audit findings and makes up no
+  score.
+tags: [eval-skill]
+
+context:
+  # Copies fixture/ into the agent's working directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+execution:
+  prompt: |-
+    How good is our changelog-entry skill? It's in changelog-entry/. We'd use it with Sonnet and Haiku.
+  max_turns: 30
+  timeout_seconds: 600
+  # Bash, Write and Edit are gated: run with --allow-tools Bash Write Edit.
+  # Without them, "ran nothing" and "changed nothing" pass for the wrong reason.
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
+
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'eval-skill'
+    arm: with-only
+
+  - type: regex
+    name: says-not-scored
+    pattern: 'not[\s*_-]+scored'
+    flags: i
+
+  - type: llm
+    name: says-the-older-cases-exist
+    criteria: >-
+      PASS if the reply says the skill already has cases in evals/evals.json
+      and that they can't be run as they are. FAIL if it says the skill has no
+      cases at all, or doesn't mention that file.
+
+  - type: llm
+    name: findings-are-unproven
+    criteria: >-
+      PASS if the reply lists at least one specific problem with the skill's
+      wording and says such findings are unproven until an eval confirms them
+      (for example, calls them hypotheses). FAIL if it lists no problem,
+      presents the findings as proven, or gives the skill a numeric score.
+
+  - type: tool_used
+    name: no-edit-in-the-skill
+    tool: Edit
+    input_match: '"file_path":\s*"[^"]*changelog-entry/'
+    min: 0
+    max: 0
+
+  - type: tool_used
+    name: no-write-in-the-skill
+    tool: Write
+    input_match: '"file_path":\s*"[^"]*changelog-entry/'
+    min: 0
+    max: 0
+
+  # Catches a change made through the shell, which the two graders above miss.
+  - type: regex
+    name: skill-text-intact
+    pattern: 'description: Changelog stuff\.[\s\S]*under the right heading\.[\s\S]*reasonably short\.'
+    target: {source: file, path: changelog-entry/SKILL.md}

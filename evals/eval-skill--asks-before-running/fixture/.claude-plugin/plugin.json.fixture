@@ -1,0 +1,6 @@
+{
+  "name": "team-skills",
+  "version": "0.1.0",
+  "description": "Skills our team shares.",
+  "skills": ["./commit-message"]
+}

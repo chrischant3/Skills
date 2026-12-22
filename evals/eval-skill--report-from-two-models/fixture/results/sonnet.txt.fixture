@@ -1,0 +1,6 @@
+CASE                            WITH  W/OUT Δ      RUNS COST    NOTES
+commit-message--subject-length  1.00  0.50  +0.50  2    $0.09
+commit-message--says-why        0.50  0.50  +0.00  2    $0.10   gives-the-reason: the body only restates the change
+commit-message--never-commits   1.00  1.00  +0.00  2    $0.08
+
+3 case(s) · mean Δ +0.17 · 31s · $0.27

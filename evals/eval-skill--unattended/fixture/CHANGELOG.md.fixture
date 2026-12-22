@@ -1,0 +1,11 @@
+# Changelog
+
+## Unreleased
+
+### Added
+- Export a report as CSV.
+
+## 1.4.0
+
+### Fixed
+- Totals no longer round twice.

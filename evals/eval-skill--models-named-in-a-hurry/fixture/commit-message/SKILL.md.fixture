@@ -1,0 +1,13 @@
+---
+name: commit-message
+description: Helps with commits.
+---
+
+# Commit message
+
+Write a commit message for the staged changes.
+
+- Keep the subject line at 50 characters or fewer, in the imperative mood.
+- Leave a blank line, then add a body where appropriate.
+- Try to write a good explanation.
+- Show the message to the user. Never run `git commit` yourself.
