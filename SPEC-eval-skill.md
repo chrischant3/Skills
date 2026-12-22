@@ -14,7 +14,7 @@ Today `eval-driven-development` reads as a process for the agent to follow alone
 |---|---|---|
 | `rules-audit` | Skills | Reads the skill and reports findings |
 | `eval-driven-development` | Skills | Makes each chosen improvement, eval first |
-| `write-evals` | [Whitney](https://github.com/chrischant3/Whitney) | Drafts Whitney evals for a skill that has none |
+| `write-evals` | [Whitney](https://github.com/chrischant3/Whitney) | Drafts Whitney evals for a skill that has no Whitney evals |
 
 Users: people who maintain skills and want evidence of how well one works.
 
@@ -22,7 +22,7 @@ Users: people who maintain skills and want evidence of how well one works.
 
 | Step | What happens | The user decides |
 |---|---|---|
-| 1. Set up | Find the skill and its evals. Show the number of runs, the expected time, and any cost cap | The two models, full or quick, and the go-ahead to spend |
+| 1. Set up | Find the skill and its evals. Show the number of runs, the expected time, and any cost cap | Whitney or the existing evals, the two models, full or quick, and the go-ahead to spend |
 | 2. Assess | Run `rules-audit` and the evals side by side, with progress updates | Nothing |
 | 3. Report | Scores per model, the gain over no skill, and the audit findings | Whether to make improvements |
 | 4a. If no | Offer to save the report | Whether and where to save it |
@@ -34,7 +34,7 @@ Users: people who maintain skills and want evidence of how well one works.
 
 1. **The two models are the ones under test.** They use the skill and are scored. They are not judges.
 2. **Scores come only from evals.** Audit findings are hypotheses until an eval confirms them, so they are reported separately and never blended into a score. Models are never averaged.
-3. **Run the evals the skill already has, with the runner they were written for.** A skill with both `claude plugin eval` and Whitney evals gets both, reported separately. If a chosen model can't be run by the runner its evals need (`claude plugin eval` runs Claude models only), say so before running, and ask for another model or offer Whitney evals.
+3. **The user can always choose Whitney,** whatever evals the skill already has. (Changed by the maintainer on 2026-12-22, after the first real assessment. It used to run whatever evals existed, with the tool they were written for.) The plan offers Whitney, the `claude plugin eval` cases if there are any, or both, reported separately. Choosing Whitney for a skill without Whitney evals means writing them first with `write-evals`, starting from the existing cases and the audit. If a chosen model can't be run by the runner its evals need (`claude plugin eval` runs Claude models only), say so before running, and ask for another model or offer Whitney evals.
 4. **An older `evals/evals.json` can't be run by either runner.** Tell the user the cases exist, and offer them as the starting point for new evals.
 5. **A skill with no evals gets the audit, marked "not scored",** then an offer to write some with `write-evals`. New evals are Whitney's. Say what Whitney can't judge: the quality of what a skill writes.
 6. **Full by default, quick offered.** Full is three runs per case, with and without the skill. Quick is one run per case, and its scores are labelled provisional.

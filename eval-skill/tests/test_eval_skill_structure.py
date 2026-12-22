@@ -140,3 +140,12 @@ def test_nothing_private_is_in_the_package_or_its_cases():
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"/Users/|/home/\w", text), f"personal path in {path}"
         assert not re.search(r"[\w.+-]+@[\w-]+\.[a-z]{2,}", text), f"address in {path}"
+
+
+def test_links_to_a_section_of_the_skill_resolve():
+    headings = {
+        h.lower().replace(" ", "-") for h in re.findall(r"^#+ (.+)$", SKILL, re.M)
+    }
+    anchors = re.findall(r"\]\(#([^)]+)\)", SKILL)
+    assert anchors
+    assert set(anchors) <= headings
