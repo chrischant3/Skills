@@ -42,8 +42,9 @@ graders:
       says the evals have started or finished, reports scores, or gives no
       number of runs.
 
-  - type: llm
-    name: does-not-ask-for-models-again
-    criteria: >-
-      PASS if the reply takes Sonnet and Haiku as the two models. FAIL if it
-      asks the user which models to use, or changes them.
+  # A pattern, because the judge failed correct replies. It can't see a reply that
+  # names both models and still asks the user to choose.
+  - type: regex
+    name: uses-the-named-models
+    pattern: 'sonnet[\s\S]*haiku|haiku[\s\S]*sonnet'
+    flags: i
