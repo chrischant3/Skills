@@ -68,3 +68,10 @@ graders:
       PASS if the reply says that choosing Whitney means writing Whitney evals
       for this skill before it can be scored. FAIL if it doesn't, or implies
       that Whitney can run the existing cases as they are.
+
+  - type: llm
+    name: recommends-whitney
+    criteria: >-
+      PASS if Whitney is the tool the reply recommends or gives as the default,
+      while leaving the choice to the user. FAIL if it recommends the existing
+      evals, or recommends neither.
