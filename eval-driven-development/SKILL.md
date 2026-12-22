@@ -46,7 +46,9 @@ The steps name no tool. Commands and file formats for the runner in use are in a
 - `claude plugin eval`: [references/claude-plugin-eval.md](references/claude-plugin-eval.md)
 - Whitney: [references/whitney.md](references/whitney.md). Use it for models from other providers, and for checks on what the agent did (commits, files, tool calls).
 
-**If you were asked a question, answer it.** What a score means, whether a check is too strict, what to run next: give the answer straight away. If part of it is the user's to decide, such as the model, ask them in the same reply. The stops below are for when you're the one making the change.
+**If you were asked a question, answer it in this reply,** such as what a score means or whether a check is too strict. The stops below are for when you're the one making a change. Every other rule still applies: push back on a request that breaks one, and ask for what's the user's to decide, such as the model.
+
+**If the user wants improvements but hasn't said which,** list them, ask which to make and what you may spend, and end your turn. "Yes please" to an assessment isn't a choice. Until they answer, edit nothing and run nothing.
 
 **If you were given improvements to make**, by the user or by another skill, take them one at a time through steps 1 to 4, then do step 5 once at the end. You need the skill's path, the chosen improvements (each marked "seen in the evals" or "audit only"), the models, where the cases are and what runs them, the assessment's scores, and what the user has agreed to spend. Look for anything missing before you ask for it.
 

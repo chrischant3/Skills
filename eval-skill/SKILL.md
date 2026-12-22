@@ -120,7 +120,7 @@ This applies only when the request or system prompt says so.
 - **No models named:** stop before running anything, and say the models are missing.
 - **Models named:** that is the go-ahead for steps 1 to 3 on those models, full unless the request says quick. Set a cost cap and state it. Ask nothing: where something is missing, leave that part out and say so.
 - Wait for the runs to finish before you end your turn, or they may be stopped.
-- Save the report outside the skill's folder, say where, and stop.
+- Save the report in the folder you were started in, but outside the skill's folder. A temporary folder may be gone by the time someone looks. Say where it is, and stop.
 
 ## Before you finish
 
