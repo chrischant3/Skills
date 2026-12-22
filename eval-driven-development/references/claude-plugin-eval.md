@@ -97,10 +97,14 @@ Patterns are JavaScript regular expressions. Use `flags: i`, not `(?i)`. By defa
 claude plugin eval . --case <case-name> --runs 1 --ablation none --max-cost-usd 1
 ```
 
+Add `--model <model>` to use the model the problem was seen on. The summary gives the cost, and the report has the reply to quote.
+
+**Run suites six at a time.** `-j 6` cuts a suite's time to a fraction: one of 12 cases took about 6 minutes on two models instead of 35. The runs share your account's rate limit, so lower it if runs end on rate-limit errors. The cost ceiling is checked before each run starts, so up to six runs in flight can take the total past it.
+
 **Check what the cases measure** (run them before the skill exists, or compare with the baseline):
 
 ```bash
-claude plugin eval . --tag <skill> --max-cost-usd 5
+claude plugin eval . --tag <skill> -j 6 --max-cost-usd 5
 ```
 
 **Gate before merging** (all cases, three runs each, with baseline, model pinned):
@@ -108,17 +112,19 @@ claude plugin eval . --tag <skill> --max-cost-usd 5
 Ask the user which model to use first. If they have no preference, use Sonnet (`--model sonnet`). For results you can compare across weeks, give the full model ID rather than the alias, because an alias moves to newer models.
 
 ```bash
-claude plugin eval . --tag <skill> --threshold 0.8 --model sonnet --max-cost-usd 20 --no-publish
-claude plugin eval . --tag safety --threshold 1.0 --model sonnet --max-cost-usd 10 --no-publish
+claude plugin eval . --tag <skill> -j 6 --threshold 0.8 --model sonnet --max-cost-usd 20 --no-publish
+claude plugin eval . --tag safety -j 6 --threshold 1.0 --model sonnet --max-cost-usd 10 --no-publish
 ```
 
 **Before publishing, run on several models.** Ask the user which models to run. Offer Opus, Sonnet and Haiku together as the first option. The tool takes one `--model` per run, so run the gate once per model and write each result to its own file:
 
 ```bash
 for model in opus sonnet haiku; do
-  claude plugin eval . --tag <skill> --threshold 0.8 --model "$model" --max-cost-usd 20 --no-publish --json "results-$model.json"
+  claude plugin eval . --tag <skill> -j 6 --threshold 0.8 --model "$model" --max-cost-usd 20 --no-publish --json "results-$model.json"
 done
 ```
+
+With `--json` a run prints no progress lines, so tell the user as each model finishes.
 
 Record the scores as a table with one column per model, for example:
 
@@ -130,7 +136,18 @@ Each model's `aggregates.overallScore` and each case's `aggregates.score` in its
 
 The tool has one `--threshold` per run, so tag safety cases `safety` and gate them in a second run at 1.0.
 
-Useful options: `-j <n>` runs up to 8 sessions at once; `--json <file>` writes the full result; `--judge-model <model>` changes the judge; `--trust-plugin` skips the first-run trust question (needed where there is no terminal, such as CI).
+**Reuse the scores without the skill.** They don't depend on the skill's text, so after an edit you can skip those runs, which halves the suite. Do it only when a saved result has:
+
+- the same prompts and graders for each case, and the same number of runs
+- the same full model ID and the same judge
+- the same `claudeVersion` as `claude --version` gives now
+- `partial` set to `false`, and no run with an `error`
+
+Then run the gate with `--ablation none` added, and take each case's `aggregates.scoreWithout` from the saved `aggregate-result.json`. Run any new or edited case with its baseline.
+
+With `--ablation none` the skill-fired check counts towards the score, and so does any grader marked `arm: with-only`. In a run with a baseline they don't. So before comparing a case with a saved score, or with the threshold, leave those graders out: score each run on the rest (by `weight`, if set) and take the mean. The exit code doesn't do this, so judge the pass mark from the scores you worked out.
+
+Useful options: `--json <file>` writes the full result; `--judge-model <model>` changes the judge; `--trust-plugin` skips the first-run trust question (needed where there is no terminal, such as CI).
 
 ## Reading the result
 

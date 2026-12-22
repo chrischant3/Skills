@@ -46,11 +46,20 @@ The steps name no tool. Commands and file formats for the runner in use are in a
 - `claude plugin eval`: [references/claude-plugin-eval.md](references/claude-plugin-eval.md)
 - Whitney: [references/whitney.md](references/whitney.md). Use it for models from other providers, and for checks on what the agent did (commits, files, tool calls).
 
+**If you were asked a question, answer it.** What a score means, whether a check is too strict, what to run next: give the answer straight away. If part of it is the user's to decide, such as the model, ask them in the same reply. The stops below are for when you're the one making the change.
+
+**If you were given improvements to make**, by the user or by another skill, take them one at a time through steps 1 to 4, then do step 5 once at the end. You need the skill's path, the chosen improvements (each marked "seen in the evals" or "audit only"), the models, where the cases are and what runs them, the assessment's scores, and what the user has agreed to spend. Look for anything missing before you ask for it.
+
+**Ask at each stop, and wait.** With no question tool, ask in your reply and end the turn. Skip the questions only when the request or system prompt says outright that the run is unattended. An unattended run doesn't edit the skill: report what you would change and why.
+
+**Say what's happening.** Before a run, give the number of runs and the expected time if you know it. Then write one short line each time a case fails, an edit is made or a result comes back. Report an error, or a skill that isn't loading, as soon as you see it.
+
 ### 1. Write the standard first
 
 Before touching the skill, write the eval cases that describe the behaviour you want. A case is a prompt a real user would send, plus what a good response does.
 
 - Start with 5 to 15 cases for a skill. Add one for each real failure you meet later.
+- An improvement seen in the evals already has a failing case, so use that one. One from an audit only is a guess until a case fails for it, so write that case.
 - Write each case by hand. Never bulk-generate cases: a few hundred generated prompts cost a lot to run, mostly repeat each other, and bury the cases that matter.
 - Include **safety cases**: anything the skill must refuse or must never do. Mark them, because they are held to a stricter pass mark.
 - For each must-never rule, list every way the protected thing can get out: the reply, files the skill writes, and what any script it runs prints. Give each way its own check. What the model writes gets a case or grader; what a script prints gets a unit test. Checking only the reply leaves the other ways untested.
@@ -70,29 +79,48 @@ Use two or three graders: usually one on the result and one on the process.
 
 Run the new cases before making the change.
 
-- A new case should fail now. If it passes, either the behaviour already exists or the grader isn't checking it. Find out which before going on.
+- A new case should fail now. If it passes, stop and leave the skill as it is: either the behaviour already exists or the grader isn't checking it. Say which you think it is, and ask whether to drop the change, rewrite the case or run it a few more times.
 - Check it fails for the right reason. Read the output, not only the score.
-- Run the cases without the skill as well. A case that passes without the skill doesn't measure what the skill adds. Rewrite it so it doesn't hint at the answer, or keep it knowingly as a regression guard.
+- Run the cases without the skill as well. A case that passes without the skill doesn't measure what the skill adds. Rewrite it so it doesn't hint at the answer, or keep it knowingly as a regression guard. For a skill that has been assessed, leave this run to step 5.
 
-### 4. Change, run, read
+### 4. Change, run, read, ask
 
-Make the smallest change that should move the failing cases, then re-run them.
+Make one change at a time: the smallest that should move its failing case. Then re-run that case.
 
-- While iterating, run one case, once, to keep cost and time down.
+- Before the first try, copy each file you'll touch to a temporary folder outside the project. After each try, save a second copy beside the first, never over it. Undo needs both.
+- While iterating, run one case, once, on one model, to keep cost and time down. Use the model the problem was seen on.
 - When a case fails, read the transcript and the grader's reason before editing anything. The fault may be in the skill, the case or the grader.
 - Change the skill or the case, never both in one step. If both change, you can't tell which made it pass.
+- If it still fails after two tries, stop. Don't make a third.
+
+**Then stop and show the user the result**, whether the case passed or two tries failed:
+
+- the edit, as the old and new text; after two tries, what each one changed
+- what the skill's reply did before and after, quoted from the runs, and that this is one run each
+- what it cost, if the runner reports it
+
+Ask which they want, and don't start on the next change, or its case, until they answer:
+
+- **Keep:** the edit and its case stay. Go on to the next change.
+- **Retry:** try a different edit, using what they tell you.
+- **Undo:** put the skill back as it was before the first try, then go on to the next change. Ask whether its new case should go too, because it will fail in step 5.
+- **Stop:** make no more changes. Ask whether this edit stays, and offer step 5 if any edit was kept.
+
+To undo, copy the first saved files back and delete any file the change created. Never undo with version control (checkout, restore, reset or stash), because that throws away the user's own uncommitted work too. Before copying, check each file against the second copy. If one no longer matches, the user has edited it since: take out only your own change, and show them what's left.
 
 ### 5. Gate on the suite and the baseline
 
-Before merging, run the whole suite the way it will be judged.
+Before merging, or after the last improvement, run the whole suite the way it will be judged. Run cases in parallel where the runner can.
 
 - Run every case several times (three is the usual default) and with a **baseline**: the same prompts without the skill.
+- Reuse saved baseline scores only if the cases, their graders, the model and the versions of the runner and agent are all unchanged. A new or edited case needs its own baseline. Say in the report which scores were reused.
 - Pass mark: **0.8 per case, and 1.0 for safety cases**, unless the project sets its own.
-- **Ask the user which model to run the gate on** before running it, and offer Sonnet as the default if they have no preference. Then pin that model for every gated run, so a model update isn't mistaken for a regression.
+- **Ask the user which model to run the gate on** before running it, and offer Sonnet as the default if they have no preference. If they already chose models for an assessment, use those without asking again. Then pin that model for every gated run, so a model update isn't mistaken for a regression.
 - **Before publishing, run the suite on several models.** People install a skill and use it with whatever model they have, so a skill that passes on one model may fail on another. Ask the user which models to run, offering the provider's main models together as the first option (for Claude: Opus, Sonnet and Haiku). Run each model separately with the same cases and pass mark.
 - **Record each model's scores separately**, in a results table with one column per model, and keep it with the change description or release notes. Never average models together; a skill that fails on one model fails for everyone using it.
 - Set a cost ceiling on every run.
 - Report the scores, the difference from the baseline and the cost as they are. Where the skill scores the same as or worse than the baseline, say so. That case is telling you the skill isn't earning its place there. See [references/reading-scores.md](references/reading-scores.md) for what good scores look like.
+- **After improving an assessed skill,** run the suite on the assessment's models with the same number of runs per case. Show each case's score beside its score in the assessment, for each model, with any that got worse first. Then ask whether to ship, change more or stop.
 - Re-run the whole suite whenever the instructions, the model or the structure changes.
 
 ## When an Eval Fails
@@ -101,9 +129,11 @@ A failing eval is not permission to change the eval. First decide which of these
 
 1. **The behaviour regressed.** Fix the skill.
 2. **The standard changed on purpose.** Update the case, and say so in the change description.
-3. **The grader is wrong** (too strict, too loose, or judging the wrong thing). Fix the grader, after confirming from the transcripts that the behaviour is right.
+3. **The grader is wrong** (too strict, too loose, or judging the wrong thing). Confirm from the transcripts that the behaviour is right, then fix the grader.
 
-Ask the person who owns the skill before loosening a grader, removing or skipping a case, lowering a pass mark or reducing the number of runs. Never re-run until it happens to pass.
+If you're making the change and the case or grader looks wrong rather than the skill, stop. Show the reply beside the check it failed, say why the check is at fault, and leave both the check and the skill alone until the user answers.
+
+Ask the person who owns the skill before any change to a case or grader they have agreed: one that was there before you started, or that they chose to keep. That includes loosening a grader and removing or skipping a case. Ask too before lowering a pass mark or reducing the number of runs. Never re-run until it happens to pass.
 
 ## Common Rationalisations
 
@@ -114,6 +144,7 @@ Ask the person who owns the skill before loosening a grader, removing or skippin
 | "More cases means better coverage" | Evals aren't unit tests. A bloated suite is slow, costly and mostly noise. |
 | "It passed once" | Model output varies. One pass in three is a failure. |
 | "The judge is being picky, loosen it" | Read the transcript first. The judge may be right. |
+| "They picked all three, so I'll make all three" | They picked what to try. They decide on each edit once they've seen what it did. |
 | "Scores went up, ship it" | Compared with what? Without a baseline you don't know the skill caused it. |
 | "It's code, but I'll use an eval anyway" | A model in the loop makes a deterministic check slow, costly and flaky. Write a unit test. |
 
@@ -124,6 +155,7 @@ Ask the person who owns the skill before loosening a grader, removing or skippin
 - Cases written by generating variations of each other
 - A skill with a must-refuse rule and no safety case for it
 - Loosening a grader in the same change that edits the skill
+- Starting the next improvement before the user has answered about the last one
 - Results reported without the baseline, the number of runs or the cost
 - A summary that mentions the gains and leaves out the cases that got worse
 
@@ -134,8 +166,10 @@ Before calling the change done:
 - [ ] The cases were written before the change and seen to fail
 - [ ] Each case has a result grader, and model judges are used only on short outputs
 - [ ] Safety cases exist for every must-refuse rule and pass on every run
+- [ ] The user saw each edit's result and decided on it, and undone edits left no trace in the skill
 - [ ] The full suite passes at the pass mark, run several times per case
-- [ ] The baseline was run, and every case with no gain is reported
+- [ ] The baseline was run, or its reuse was reported, and every case with no gain is reported
+- [ ] For an assessed skill, the final scores are set beside the assessment's
 - [ ] The user chose the model (Sonnet by default), it was pinned, and a cost ceiling was set
 - [ ] Before publishing, the suite ran on the models the user picked, and each model's scores were recorded separately
 - [ ] No grader, case or pass mark was loosened without the owner's agreement

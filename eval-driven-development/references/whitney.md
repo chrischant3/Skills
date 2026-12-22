@@ -214,13 +214,15 @@ A must-never check also passes when the agent stops without doing anything. Open
 
 ## Cost
 
-Whitney doesn't report what a run cost and has no ceiling. Count the agent runs before you start, and tell the user the number. One eval file makes:
+Whitney doesn't report what a run cost and has no ceiling. Count the agent runs before you start, and tell the user the number. After each improvement, say that the cost isn't reported. One eval file makes:
 
 - each scenario × (1 + the number of variants) × epochs
 - plus each positive trigger prompt × 2 × epochs (the skill's run and a control without it)
 - plus each negative trigger prompt × epochs
 
 A file with 8 scenarios, one baseline, 4 positive and 2 negative prompts at 3 epochs is 48 + 24 + 6 = 78 agent runs. Use `--only`, `--epochs 1` and `--limit 1` to keep a run small while you iterate. Your provider's spend limit is the only cap.
+
+`--max-samples` sets how many agent runs go at once. The default is 2, and a higher number hasn't been tested. `whitney run` always runs the baseline, so reusing saved baseline scores saves nothing here.
 
 ## What Whitney doesn't do
 

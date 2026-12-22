@@ -145,6 +145,21 @@ def test_the_gate_step_links_to_the_guide_on_reading_scores():
         assert topic in guide
 
 
+def test_each_change_ends_with_the_users_choice():
+    change = section("The Loop").split("### 4.", 1)[1].split("### 5.", 1)[0]
+    for choice in ["Keep", "Retry", "Undo", "Stop"]:
+        assert f"- **{choice}:**" in change
+    assert "fails after two tries, stop" in change
+
+
+def test_suite_commands_run_in_parallel_with_a_cost_ceiling():
+    guide = (SKILL_DIR / "references/claude-plugin-eval.md").read_text(encoding="utf-8")
+    commands = re.findall(r"^ *claude plugin eval \. .*$", guide, re.M)
+    suites = [c for c in commands if "--tag" in c]
+    assert len(suites) == 4 and all("-j 6" in c for c in suites)
+    assert all("--max-cost-usd" in c for c in commands)
+
+
 def test_the_skill_states_both_pass_marks():
     assert re.search(r"0\.8 per case.*1\.0 for safety cases", SKILL)
 
