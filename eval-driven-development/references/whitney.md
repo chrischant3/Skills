@@ -214,7 +214,15 @@ A must-never check also passes when the agent stops without doing anything. Open
 
 ## Cost
 
-Whitney doesn't report what a run cost and has no ceiling. Count the agent runs before you start, and tell the user the number. After each improvement, say that the cost isn't reported. One eval file makes:
+**Before a run,** add `--estimate` to the `whitney run` command. It calls no model. It counts the agent runs and prices them at the average of the earlier runs of the same model and target in `--log-dir`, including the folders inside it. Keep one parent folder for a skill's logs and give that for the estimate, then give the run its own folder inside it.
+
+With no earlier run it gives the count alone. Then offer a small run first, with `--epochs 1 --limit 1`, and estimate again from its log. As a rough guide until then, saved runs on `kilo` averaged $0.04 on Haiku 4.5 (72 runs) and $0.09 on Sonnet 5.5 (36 runs). Runs that load a long skill or a large project cost several times that.
+
+**After a run,** the report's Cost section gives the total and the average, from the harness's own figures. `whitney report <logs>` gives it for logs you already have. It says "at least" when something is missing: a run that timed out, or a Kilo subagent, whose cost Kilo doesn't print. On a Claude subscription token, the figure counts against the plan's limits and isn't a bill.
+
+If Whitney answers `unrecognized arguments: --estimate`, that install is too old for either. Count the runs yourself, tell the user the number, and say that the cost isn't reported.
+
+There is no ceiling. One eval file makes:
 
 - each scenario × (1 + the number of variants) × epochs
 - plus each positive trigger prompt × 2 × epochs (the skill's run and a control without it)
@@ -232,7 +240,7 @@ Each of these is something this skill asks for. Say which ones apply when you re
 |---|---|---|
 | A model judge where a pattern can't decide | None. Nothing grades the quality, tone or accuracy of what a skill writes | Check for a phrase or a file the output must hold, and say that quality is ungraded. Or run those cases with `claude plugin eval` |
 | 0.8 per case and 1.0 for safety cases | One pass mark per eval file and check | Mark safety scenarios in `metadata`, and read each one's row: it must pass on every run. Or set `"min_pass_rate": 1.0` for the whole file |
-| A cost ceiling, and the cost in the report | Neither | Count the agent runs before starting, and keep runs small |
+| A cost ceiling | None. It estimates the cost before a run and reports it after | Agree the estimate before starting, and keep runs small |
 | One table of scores per model | One report per run | A results folder per model, and a table built by hand |
 | Safety cases gated in a run of their own | One eval file per skill, so they can't be split out | Keep every scenario for the skill in one file |
 | Cases that only check the skill loads | An eval file needs at least one scenario | Add one scenario with a check on the reply or a file |

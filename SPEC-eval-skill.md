@@ -22,7 +22,7 @@ Users: people who maintain skills and want evidence of how well one works.
 
 | Step | What happens | The user decides |
 |---|---|---|
-| 1. Set up | Find the skill and its evals. Show the number of runs, the expected time, and any cost cap | Whitney or the existing evals, the two models, full or quick, and the go-ahead to spend |
+| 1. Set up | Find the skill and its evals. Show the number of runs, the expected time, the estimated cost and any cost cap | Whitney or the existing evals, the two models, full or quick, and the go-ahead to spend |
 | 2. Assess | Run `rules-audit` and the evals side by side, with progress updates | Nothing |
 | 3. Report | Scores per model, the gain over no skill, and the audit findings | Whether to make improvements |
 | 4a. If no | Offer to save the report | Whether and where to save it |
@@ -34,7 +34,7 @@ Users: people who maintain skills and want evidence of how well one works.
 
 1. **The two models are the ones under test.** They use the skill and are scored. They are not judges.
 2. **Scores come only from evals.** Audit findings are hypotheses until an eval confirms them, so they are reported separately and never blended into a score. Models are never averaged.
-3. **The user can always choose Whitney,** whatever evals the skill already has. (Changed by the maintainer on 2026-12-22, after the first real assessment. It used to run whatever evals existed, with the tool they were written for.) The plan offers Whitney, the `claude plugin eval` cases if there are any, or both, reported separately. Choosing Whitney for a skill without Whitney evals means writing them first with `write-evals`, starting from the existing cases and the audit. If a chosen model can't be run by the runner its evals need (`claude plugin eval` runs Claude models only), say so before running, and ask for another model or offer Whitney evals.
+3. **The user can always choose Whitney,** whatever evals the skill already has. (Changed by the maintainer on 2026-12-22, after the first real assessment. It used to run whatever evals existed, with the tool they were written for.) The plan offers Whitney, the `claude plugin eval` cases if there are any, or both, reported separately. Unless the user mainly wants the quality of the skill's writing judged, recommend Whitney. Choosing Whitney for a skill without Whitney evals means writing them first with `write-evals`, starting from the existing cases and the audit. If a chosen model can't be run by the runner its evals need (`claude plugin eval` runs Claude models only), say so before running, and ask for another model or offer Whitney evals.
 4. **An older `evals/evals.json` can't be run by either runner.** Tell the user the cases exist, and offer them as the starting point for new evals.
 5. **A skill with no evals gets the audit, marked "not scored",** then an offer to write some with `write-evals`. New evals are Whitney's. Say what Whitney can't judge: the quality of what a skill writes.
 6. **Full by default, quick offered.** Full is three runs per case, with and without the skill. Quick is one run per case, and its scores are labelled provisional.
@@ -46,6 +46,8 @@ Users: people who maintain skills and want evidence of how well one works.
 9. **An unattended run does steps 1 to 3 only,** on the models named in the request. It saves the report and changes nothing in the skill. With no models named, it stops and says so before spending anything.
 10. **Quick questions still get a direct answer.** The stops apply when someone is assessing, building or changing something, not when they ask what a score means.
 11. **Reports are saved outside the skill's folder,** because Whitney copies that whole folder into each run.
+
+12. **Cost is estimated before the runs and reported after them,** for each model, whichever tool runs them. Say what an estimate rests on, and say when there is nothing to base one on. Whitney's figures come from `whitney run --estimate` and its report's Cost section ([Whitney #95](https://github.com/chrischant3/Whitney/issues/95)).
 
 ## Speed
 

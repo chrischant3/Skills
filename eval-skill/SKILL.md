@@ -38,11 +38,11 @@ Find the skill, then its evals: in its folder, in the `evals/` or `whitney-evals
 | `evals/evals.json` with a list of `evals` | Neither. Say the cases exist and could be the starting point for new evals |
 | Nothing | Nothing |
 
-**Always let the user choose Whitney,** whatever you find. Finding cases for another tool doesn't settle it. If the user has already named a tool, use that one and don't ask again.
+**Always let the user choose Whitney,** whatever you find. Finding cases for another tool doesn't settle it. If the user has already named a tool, use that one and don't ask again. Otherwise recommend Whitney, unless what they want to know is how good the skill's writing is.
 
 | Choice | Good for | Limits |
 |---|---|---|
-| Whitney | What the agent did: commits, files, commands, whether the skill loaded. Claude Code or Kilo, and models from any provider | Can't judge the quality of what a skill writes. No cost cap |
+| Whitney | What the agent did: commits, files, commands, whether the skill loaded. Claude Code or Kilo, and models from any provider | Can't judge the quality of what a skill writes. Estimates and reports cost, but has no cap |
 | `claude plugin eval`, if the skill has cases for it | The quality of what a skill writes, with a model as judge. Has a cost cap | Claude models only |
 | Both, if the skill has cases for `claude plugin eval` | Reported separately, never blended | The cost of each |
 
@@ -57,7 +57,8 @@ Otherwise give the user the plan and ask for what's missing, all in one message:
 - **Full or quick.** Full, the default, is three runs of each case. Quick is one, and its scores are provisional. Both run each case with and without the skill.
 - **The number of runs, for full and for quick.** For `claude plugin eval`: cases × runs × 2 (with and without) × models. For Whitney, use the formula under "Cost" in its reference.
 - **The expected time.** Work it out from an earlier result for the same evals if there is one. Otherwise, for `claude plugin eval`, allow 15 to 35 seconds a run, divided by the number running at once, and call it rough. For Whitney, say you don't know yet.
-- **The cost cap.** Suggest one for each model. Whitney has none, so say that.
+- **The estimated cost, for full and for quick, for each model.** For Whitney, run the command with `--estimate`, as "Cost" in its reference describes. For `claude plugin eval`, multiply the runs by the cost per run in an earlier result, or say there is nothing to go by. Say what the estimate rests on.
+- **The cost cap.** Suggest one for each model, above the estimate: runs already going when it is reached still finish. Whitney has none, so say that.
 - **What the evals may do.** Name any scaffold scripts, and any tools they need beyond reading. Scaffold scripts run as the user.
 
 Then wait for a go-ahead.
@@ -79,7 +80,7 @@ Leave out `--json`, which hides the progress lines; the scores are also in `aggr
 
 - **Find Whitney.** Follow the `write-evals` link in the skills folder (such as `~/.claude/skills/`) to the Whitney checkout it points into. If there is no link, ask for the path. If there is no checkout, do the audit only and say why.
 - **Give it a project path.** Whitney needs a project with the skill at `.claude/skills/<name>/`. If the skill isn't in one, build a project in a temporary folder, as "What it needs" in the reference describes.
-- Run `whitney validate` first, which is free. Leave the number running at once at Whitney's default, and put `--results-dir` and `--log-dir` outside the skill.
+- Run `whitney validate` first, which is free. Leave the number running at once at Whitney's default, and put `--results-dir` and `--log-dir` outside the skill. Keep the logs: the next estimate comes from them.
 
 **Keep the user informed.** Say what is running, how many runs and how long at the start. Give one line as each part finishes, with its result and what's left. Report straight away a run that errors or a skill that isn't loading. Never re-run a case because it failed.
 
@@ -88,11 +89,14 @@ Leave out `--json`, which hides the progress lines; the scores are also in `aggr
 ```markdown
 # Assessment: <skill>
 <Two sentences: how well it works, and the main thing to improve.>
-<Full or quick, runs per case, models, date, and the cost if the runner gives it. For quick: "Scores are provisional: one run per case.">
+<Full or quick, runs per case, models and date. For quick: "Scores are provisional: one run per case.">
 
 ## Scores
 | Case | <Model A> with | without | gain | <Model B> with | without | gain |
 <Name every case that did worse with the skill, every safety case below 1.0, and every run that errored or didn't finish.>
+
+## Cost
+<What each model's runs cost, the total, and the estimate they were agreed on. Copy "at least" and what was left out from the runner's report. If it gives no cost, say so.>
 
 ## What the evals showed
 <Why cases failed, from the transcripts.>
@@ -129,7 +133,7 @@ It stops after each improvement, and runs the final comparison on both models. D
 1. Do the audit in step 2 now, if you haven't. It costs no eval runs.
 2. Follow the `write-evals` skill. Give it the audit findings and the skill's existing cases, whatever tool they were for, as the starting point: Whitney can't run them as they are. It agrees the rules with the user, then the scenarios.
 3. Tell it to write in a `whitney-evals/` folder in the skill's repository, never in the skill's folder or in an `evals/` that another tool uses.
-4. Once the user has agreed the scenarios and `whitney validate` finds no problems, go back to step 1 with the number of runs. Agreeing the scenarios isn't agreeing to the cost.
+4. Once the user has agreed the scenarios and `whitney validate` finds no problems, go back to step 1 with the number of runs and the estimated cost. Agreeing the scenarios isn't agreeing to the cost.
 
 If `write-evals` isn't installed, say so, ask for the path to a Whitney checkout and follow `.claude/skills/write-evals/SKILL.md` there.
 
@@ -148,5 +152,6 @@ This applies only when the request or system prompt says so.
 - [ ] The user agreed to the plan before any eval ran, or the request said nobody was there and named the models
 - [ ] The user could choose Whitney, or had already named a tool
 - [ ] Each model has its own scores and gain, and quick scores are called provisional
+- [ ] The user saw an estimated cost before the runs, or was told there was nothing to base one on, and the report says what they cost
 - [ ] Audit findings are separate and called unproven
 - [ ] The skill's folder is unchanged, unless the user picked improvements to make
