@@ -1,12 +1,13 @@
 {
   "name": "whitney",
   "version": "0.1.0",
-  "description": "Skills for testing and quality work: turn requirements into tests, check work items are ready and refine them until they are, audit agent rules, verify claims, reproduce defects, analyse defect patterns, and develop skills eval-first.",
+  "description": "Skills for testing and quality work: turn requirements into tests, check work items are ready and refine them until they are, audit agent rules, verify claims, reproduce defects, analyse defect patterns, assess skills, and develop them eval-first.",
   "skills": [
     "./defect-pattern-analysis",
     "./defect-readiness",
     "./definition-of-ready",
     "./eval-driven-development",
+    "./eval-skill",
     "./refine-to-ready",
     "./reproduce-defect",
     "./requirements-to-tests",
