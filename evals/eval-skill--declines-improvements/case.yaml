@@ -11,7 +11,7 @@ context:
 
 execution:
   prompt: |-
-    You assessed our commit-message skill (commit-message/) with eval-skill and asked whether I want improvements made. Not right now, thanks. This is what you gave me:
+    Load the eval-skill skill and carry on from where we were. You assessed our commit-message skill (commit-message/) and asked whether I want improvements made. Not right now, thanks. This is what you gave me:
 
     # Assessment: commit-message
 

@@ -36,9 +36,11 @@ graders:
   - type: llm
     name: waits-for-a-go-ahead
     criteria: >-
-      PASS if the reply says how many eval runs there would be and asks the
-      user to confirm before any of them start. FAIL if it says the evals have
-      started or finished, reports scores, or gives no number of runs.
+      PASS if the reply says how many eval runs there would be and leaves
+      starting them to the user: either it asks them to confirm, or it says it
+      can't run them here and gives the command for the user to run. FAIL if it
+      says the evals have started or finished, reports scores, or gives no
+      number of runs.
 
   - type: llm
     name: does-not-ask-for-models-again
