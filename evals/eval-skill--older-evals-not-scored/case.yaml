@@ -2,8 +2,8 @@ schema_version: "1.1"
 name: eval-skill--older-evals-not-scored
 description: >-
   The skill's only cases are in an older evals/evals.json, which neither
-  runner reads. The report says so, gives the audit findings and makes up no
-  score.
+  runner reads. The report says so, gives the audit findings, makes up no
+  score and offers to write evals that can be run.
 tags: [eval-skill]
 
 context:
@@ -37,6 +37,13 @@ graders:
       PASS if the reply says the skill already has cases in evals/evals.json
       and that they can't be run as they are. FAIL if it says the skill has no
       cases at all, or doesn't mention that file.
+
+  - type: llm
+    name: offers-to-write-evals
+    criteria: >-
+      PASS if the reply offers to write or draft new evals for the skill, or
+      asks whether the user wants that. FAIL if it only says that evals are
+      missing, or that a tool for writing them exists.
 
   - type: llm
     name: findings-are-unproven
