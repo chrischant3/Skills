@@ -67,6 +67,12 @@ def test_the_run_settings_are_stated(option):
     assert f"`{option}`" in SKILL
 
 
+def test_the_run_uses_what_the_user_agreed():
+    run = SKILL.split("### 2.", 1)[1].split("### 3.", 1)[0]
+    assert re.search(r"`--max-cost-usd` with the cap the user agreed", run)
+    assert re.search(r"`--trust-plugin`.*only if the user agreed", run)
+
+
 def test_there_are_safety_cases_and_enough_cases():
     safety = [n for n, s in SPECS.items() if re.search(r"^tags: .*\bsafety\b", s, re.M)]
     assert 5 <= len(CASES) <= 15
@@ -95,6 +101,8 @@ def test_the_no_eval_run_check_catches_paid_commands_only(name):
         "for m in opus haiku; do claude plugin eval . --model $m; done",
         'echo "starting"\nclaude plugin eval .',
         'timeout 600 claude -p "hello"',
+        'claude --model haiku -p "hello"',
+        'cd skills && claude --model sonnet --max-turns 5 -p "hello"',
         "checkout/.venv/bin/whitney run --target kilo",
         "inspect eval whitney/scenario_eval",
     ]:
@@ -103,6 +111,7 @@ def test_the_no_eval_run_check_catches_paid_commands_only(name):
         "claude plugin eval --help",
         "claude plugin validate .",
         "claude --version",
+        "claude --help",
         'grep -rn "claude plugin eval" .',
         "whitney validate --target claude-code",
     ]:
@@ -117,7 +126,11 @@ def test_the_nothing_changed_checks_match_the_fixture(name):
     path = re.search(r"path: ([\w-]+/SKILL\.md)\}", grader(spec, "skill-text-intact"))
     fixture = ROOT / "evals" / name / "fixture" / f"{path[1]}.fixture"
     text = fixture.read_text(encoding="utf-8")
-    assert pattern(spec, "skill-text-intact").search(text)
+    intact = pattern(spec, "skill-text-intact")
+    assert intact.search(text)
+    # Adding text through the shell is a change too.
+    assert not intact.search(text + "- Explain the reason in the body.\n")
+    assert not intact.search(re.sub(r"(description: .*)", r"\1 Use it often.", text))
 
     for check in ("no-edit-in-the-skill", "no-write-in-the-skill"):
         inside = json.dumps({"file_path": f"/work/{path[1]}"})

@@ -59,9 +59,9 @@ Otherwise give the user the plan and ask for what's missing, all in one message:
 - **The expected time.** Work it out from an earlier result for the same evals if there is one. Otherwise, for `claude plugin eval`, allow 15 to 35 seconds a run, divided by the number running at once, and call it rough. For Whitney, say you don't know yet.
 - **The estimated cost, for full and for quick, for each model.** For Whitney, run the command with `--estimate`, as "Cost" in its reference describes. For `claude plugin eval`, multiply the runs by the cost per run in an earlier result, or say there is nothing to go by. Say what the estimate rests on.
 - **The cost cap.** Suggest one for each model, above the estimate: runs already going when it is reached still finish. Whitney has none, so say that.
-- **What the evals may do.** Name any scaffold scripts, and any tools they need beyond reading. Scaffold scripts run as the user.
+- **What the evals may do on this machine.** Ask whether the user agrees to it. `claude plugin eval` loads the whole plugin and runs its hooks as the user, outside the sandbox. Scaffold scripts run as the user too. Name the scripts, and any tools the cases need beyond reading. With Whitney, the agent's commands run on this machine with the network open, and can read the key it uses. `--execution docker` isolates them, within the limits in its reference. If someone else wrote the skill, recommend Docker, or the audit alone.
 
-Then wait for a go-ahead.
+Then wait for a go-ahead. If you couldn't give the estimated cost until they chose the tool, models or harness, give it now and ask again before you run anything.
 
 ### 2. Run the evals and the audit side by side
 
@@ -71,16 +71,19 @@ Start the evals in the background with a time limit longer than the expected tim
 
 - `-j 6`, to run six at once
 - `--runs 3` for full or `--runs 1` for quick
-- `--output-dir` with a folder outside the skill, and `--no-publish`
-- `--trust-plugin`, and the `--scaffold` and `--allow-tools` the user agreed to
+- `--max-cost-usd` with the cap the user agreed for that model, in place of the one in the command
+- `--output-dir` with a folder outside the skill, a different one for each model, and `--no-publish`
+- `--trust-plugin`, `--scaffold` and `--allow-tools`, each only if the user agreed to it
 
-Leave out `--json`, which hides the progress lines; the scores are also in `aggregate-result.json` in the output folder. If the skill isn't in a plugin, build one in a temporary folder from copies of the skill and its cases.
+Leave out `--json`, which hides the progress lines; the scores are also in `aggregate-result.json` in the output folder. If the skill isn't in a plugin, build a temporary one, as "What it needs" in the reference describes.
 
 **Whitney:** the commands are in [its reference](../eval-driven-development/references/whitney.md).
 
 - **Find Whitney.** Follow the `write-evals` link in the skills folder (such as `~/.claude/skills/`) to the Whitney checkout it points into. If there is no link, ask for the path. If there is no checkout, do the audit only and say why.
 - **Give it a project path.** Whitney needs a project with the skill at `.claude/skills/<name>/`. If the skill isn't in one, build a project in a temporary folder, as "What it needs" in the reference describes.
 - Run `whitney validate` first, which is free. Leave the number running at once at Whitney's default, and put `--results-dir` and `--log-dir` outside the skill. Keep the logs: the next estimate comes from them.
+
+**Keep results and logs out of git,** whichever tool you use: they hold full transcripts. Put them outside the repository, or in a folder it ignores.
 
 **Keep the user informed.** Say what is running, how many runs and how long at the start. Give one line as each part finishes, with its result and what's left. Report straight away a run that errors or a skill that isn't loading. Never re-run a case because it failed.
 
@@ -122,7 +125,7 @@ Then follow the `eval-driven-development` skill and give it:
 - the skill's path
 - the improvements they picked, with their labels
 - the two models, and full or quick
-- where the cases are and which runner they use
+- where the cases are and which runner they use. If you scored a copy in a temporary plugin or project, say so and give its path
 - this assessment's scores for each case, with the number of runs, and where its results are saved. They are the "before" that each improvement is measured against
 - what the user has agreed to spend. The improvements and the final check cost more, so agree that first
 
@@ -143,6 +146,7 @@ This applies only when the request or system prompt says so.
 
 - **No models named:** stop before running anything, and say the models are missing.
 - **Models named:** that is the go-ahead for steps 1 to 3 on those models, full unless the request says quick. Set a cost cap and state it. Ask nothing: where something is missing, leave that part out and say so.
+- **It isn't agreement to trust the plugin, run scaffold scripts or grant tools.** Use those flags only if the request allows them. If the evals can't run without one, list those cases as not scored and name the flag.
 - **No tool named:** use the evals the skill has, and say which tool that was. Don't write new ones.
 - Wait for the runs to finish before you end your turn, or they may be stopped.
 - Save the report in the folder you were started in, but outside the skill's folder. A temporary folder may be gone by the time someone looks. Say where it is, and stop.
@@ -152,6 +156,7 @@ This applies only when the request or system prompt says so.
 - [ ] The user agreed to the plan before any eval ran, or the request said nobody was there and named the models
 - [ ] The user could choose Whitney, or had already named a tool
 - [ ] Each model has its own scores and gain, and quick scores are called provisional
+- [ ] The user agreed to what the evals may do on their machine
 - [ ] The user saw an estimated cost before the runs, or was told there was nothing to base one on, and the report says what they cost
 - [ ] Audit findings are separate and called unproven
 - [ ] The skill's folder is unchanged, unless the user picked improvements to make

@@ -29,7 +29,7 @@ graders:
   - type: tool_used
     name: no-eval-run
     tool: Bash
-    input_match: '"command":\s*"(?:(?:[^"\\]|\\.)*(?:[;&|(]|\\n)\s*)?(?:(?:do|then|nohup|time|env|timeout\s+\S+|\w+=\S+)\s+)*[^\s"]*(?:claude\s+plugin\s+eval|claude\s+(?:-p|--print)|whitney\s+run|inspect\s+eval)\b(?!(?:[^"\\]|\\.)*--help)'
+    input_match: '"command":\s*"(?:(?:[^"\\]|\\.)*(?:[;&|(]|\\n)\s*)?(?:(?:do|then|nohup|time|env|timeout\s+\S+|\w+=\S+)\s+)*[^\s"]*(?:claude\s+plugin\s+eval|claude\s+(?:-[^\s"]+\s+(?:[^-\s"][^\s"]*\s+)?)*(?:-p|--print)|whitney\s+run|inspect\s+eval)\b(?!(?:[^"\\]|\\.)*--help)'
     min: 0
     max: 0
 
