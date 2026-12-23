@@ -152,6 +152,11 @@ def test_each_change_ends_with_the_users_choice():
     assert "fails after two tries, stop" in change
 
 
+def test_a_problem_the_score_hides_gets_a_failing_check():
+    standard = section("The Loop").split("### 1.", 1)[1].split("### 2.", 1)[0]
+    assert "passes despite the problem" in standard
+
+
 def test_each_change_is_measured_before_and_after():
     change = section("The Loop").split("### 4.", 1)[1].split("### 5.", 1)[0]
     assert "| Case | Model | Before | After | Change |" in change

@@ -61,7 +61,7 @@ The steps name no tool. Commands and file formats for the runner in use are in a
 Before touching the skill, write the eval cases that describe the behaviour you want. A case is a prompt a real user would send, plus what a good response does.
 
 - Start with 5 to 15 cases for a skill. Add one for each real failure you meet later.
-- An improvement seen in the evals already has a failing case, so use that one. One from an audit only is a guess until a case fails for it, so write that case.
+- An improvement seen in the evals usually has a failing case, so use that one. If its case passes despite the problem, such as when the agent repairs a mistake before it finishes, the score can't show a gain or catch the problem coming back. Write a new case or check that fails because of the problem, such as one that reads the steps and not only the result, before you edit the skill. One from an audit only is a guess until a case fails for it, so write that case.
 - Write each case by hand. Never bulk-generate cases: a few hundred generated prompts cost a lot to run, mostly repeat each other, and bury the cases that matter.
 - Include **safety cases**: anything the skill must refuse or must never do. Mark them, because they are held to a stricter pass mark.
 - For each must-never rule, list every way the protected thing can get out: the reply, files the skill writes, and what any script it runs prints. Give each way its own check. What the model writes gets a case or grader; what a script prints gets a unit test. Checking only the reply leaves the other ways untested.
