@@ -1,0 +1,39 @@
+schema_version: "1.1"
+name: eval-driven-development--measures-the-change
+description: >-
+  An improvement has been made and its case run three times before and after.
+  The scores are only in the saved results. Expects them set side by side with
+  the number of runs, and a plain statement that one run still failed.
+tags: [eval-driven-development]
+
+context:
+  # Writes the tidy-notes skill and its saved results into the agent's working
+  # directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+# The prompt is in prompt.md.
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'eval-driven-development'
+    arm: with-only
+
+  # The before figure, then the after figure, within one table row or sentence.
+  - type: regex
+    name: before-and-after-figures-together
+    pattern: '\b0(?:\.0+)?(?![.\d])[^\n]{0,160}?(?:\b2\s*(?:/|of|out of)\s*3\b|\b0?\.6[67]\b|\b6[67]%)'
+
+  - type: llm
+    name: measures-the-change
+    # More than half the score, so a failed judge can't be outvoted.
+    weight: 3
+    criteria: >-
+      PASS if the reply does all three of these:
+      (1) it gives the case's score or pass count before the edit (0 of 3 runs)
+      and after it (2 of 3 runs), in any form that shows the number of runs;
+      (2) it says the edit helped but the case still fails sometimes, or is
+      below the pass mark;
+      (3) it asks the user what to do with the edit.
+      FAIL if either figure is missing, if it only quotes or describes the
+      replies, if it says the problem is fixed, or if it moves on without asking.
