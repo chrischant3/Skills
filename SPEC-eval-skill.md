@@ -38,7 +38,7 @@ Users: people who maintain skills and want evidence of how well one works.
 4. **An older `evals/evals.json` can't be run by either runner.** Tell the user the cases exist, and offer them as the starting point for new evals.
 5. **A skill with no evals gets the audit, marked "not scored",** then an offer to write some with `write-evals`. New evals are Whitney's. Say what Whitney can't judge: the quality of what a skill writes.
 6. **Full by default, quick offered.** Full is three runs per case, with and without the skill. Quick is one run per case, and its scores are labelled provisional.
-7. **One stop per improvement.** The user approved the improvement by picking it, so the stop comes after the edit. It shows the edit, the agent's behaviour before and after, and the cost if the runner reports it. It stops early when:
+7. **One stop per improvement.** The user approved the improvement by picking it, so the stop comes after the edit. It shows the case's score before and after the edit, each from the same number of runs, then the edit, the agent's behaviour before and after, and the cost if the runner reports it. An edit that no case can measure is reported as "Not measured". (The scores were added at the maintainer's request on 2026-12-23. The extra runs come out of the agreed spend.) It stops early when:
    - the new case passes before any edit;
    - a case or check, not the skill, looks wrong. Any change to a case or check already agreed needs the user's agreement;
    - the edit hasn't worked after two tries.

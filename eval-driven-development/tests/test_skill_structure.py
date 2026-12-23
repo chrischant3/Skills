@@ -152,6 +152,13 @@ def test_each_change_ends_with_the_users_choice():
     assert "fails after two tries, stop" in change
 
 
+def test_each_change_is_measured_before_and_after():
+    change = section("The Loop").split("### 4.", 1)[1].split("### 5.", 1)[0]
+    assert "| Case | Model | Before | After | Change |" in change
+    assert "same number of runs" in change
+    assert "Not measured" in change
+
+
 def test_suite_commands_run_in_parallel_with_a_cost_ceiling():
     guide = (SKILL_DIR / "references/claude-plugin-eval.md").read_text(encoding="utf-8")
     commands = re.findall(r"^ *claude plugin eval \. .*$", guide, re.M)

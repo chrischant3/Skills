@@ -97,7 +97,7 @@ Patterns are JavaScript regular expressions. Use `flags: i`, not `(?i)`. By defa
 claude plugin eval . --case <case-name> --runs 1 --ablation none --max-cost-usd 1
 ```
 
-Add `--model <model>` to use the model the problem was seen on. The summary gives the cost, and the report has the reply to quote.
+To measure a change, raise `--runs` to the number still needed after the edit. Add `--model <model>` to use the model the problem was seen on. The summary gives the cost, and the report has the reply to quote.
 
 **Run suites six at a time.** `-j 6` cuts a suite's time to a fraction: one of 12 cases took about 6 minutes on two models instead of 35. The runs share your account's rate limit, so lower it if runs end on rate-limit errors. The cost ceiling is checked before each run starts, so up to six runs in flight can take the total past it.
 

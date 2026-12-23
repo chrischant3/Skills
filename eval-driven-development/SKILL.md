@@ -83,6 +83,7 @@ Run the new cases before making the change.
 
 - A new case should fail now. If it passes, stop and leave the skill as it is: either the behaviour already exists or the grader isn't checking it. Say which you think it is, and ask whether to drop the change, rewrite the case or run it a few more times.
 - Check it fails for the right reason. Read the output, not only the score.
+- For a skill that has been assessed, run a new case as many times as the assessment ran each of its own. That is its score before the change.
 - Run the cases without the skill as well. A case that passes without the skill doesn't measure what the skill adds. Rewrite it so it doesn't hint at the answer, or keep it knowingly as a regression guard. For a skill that has been assessed, leave this run to step 5.
 
 ### 4. Change, run, read, ask
@@ -91,14 +92,23 @@ Make one change at a time: the smallest that should move its failing case. Then 
 
 - Before the first try, copy each file you'll touch to a temporary folder outside the project. After each try, save a second copy beside the first, never over it. Undo needs both.
 - While iterating, run one case, once, on one model, to keep cost and time down. Use the model the problem was seen on.
+- **Measure it once it passes.** Run the case again until it has the same number of runs after the edit as before it, on the same model. The runs before are the assessment's, or those from step 3. Count every run, including the first.
 - When a case fails, read the transcript and the grader's reason before editing anything. The fault may be in the skill, the case or the grader.
 - Change the skill or the case, never both in one step. If both change, you can't tell which made it pass.
 - If it still fails after two tries, stop. Don't make a third.
 
-**Then stop and show the user the result**, whether the case passed or two tries failed:
+**Then stop and show the user the result**, whether the case passed or two tries failed. Start with the measure:
+
+| Case | Model | Before | After | Change |
+|---|---|---|---|---|
+| cites-its-sources | Haiku | 1 of 3 | 3 of 3 | +0.67 |
+
+Below it, say in one sentence what the figures show: fixed, better but still failing sometimes, no change, or worse. With one run each side, add that it's too few to be sure. If no case can show the change, write "Not measured" and why, and don't call it an improvement. If the change was to a case or check, say that the score moved because the check did, not the skill.
+
+Then give:
 
 - the edit, as the old and new text; after two tries, what each one changed
-- what the skill's reply did before and after, quoted from the runs, and that this is one run each
+- what the skill's reply did before and after, quoted from the runs
 - what it cost, if the runner reports it
 
 Ask which they want, and don't start on the next change, or its case, until they answer:
@@ -122,7 +132,7 @@ Before merging, or after the last improvement, run the whole suite the way it wi
 - **Record each model's scores separately**, in a results table with one column per model, and keep it with the change description or release notes. Never average models together; a skill that fails on one model fails for everyone using it.
 - Set a cost ceiling on every run.
 - Report the scores, the difference from the baseline and the cost as they are. Where the skill scores the same as or worse than the baseline, say so. That case is telling you the skill isn't earning its place there. See [references/reading-scores.md](references/reading-scores.md) for what good scores look like.
-- **After improving an assessed skill,** run the suite on the assessment's models with the same number of runs per case. Show each case's score beside its score in the assessment, for each model, with any that got worse first. Then ask whether to ship, change more or stop.
+- **After improving an assessed skill,** run the suite on the assessment's models with the same number of runs per case. For each model, show each case's score in the assessment, its score now and the change, with any that got worse first. Then ask whether to ship, change more or stop.
 - Re-run the whole suite whenever the instructions, the model or the structure changes.
 
 ## When an Eval Fails
@@ -147,6 +157,7 @@ Ask the person who owns the skill before any change to a case or grader they hav
 | "It passed once" | Model output varies. One pass in three is a failure. |
 | "The judge is being picky, loosen it" | Read the transcript first. The judge may be right. |
 | "They picked all three, so I'll make all three" | They picked what to try. They decide on each edit once they've seen what it did. |
+| "It works now, the reply looks right" | Give the score before and after. A quote shows what changed, not how often. |
 | "Scores went up, ship it" | Compared with what? Without a baseline you don't know the skill caused it. |
 | "It's code, but I'll use an eval anyway" | A model in the loop makes a deterministic check slow, costly and flaky. Write a unit test. |
 
@@ -158,6 +169,7 @@ Ask the person who owns the skill before any change to a case or grader they hav
 - A skill with a must-refuse rule and no safety case for it
 - Loosening a grader in the same change that edits the skill
 - Starting the next improvement before the user has answered about the last one
+- An improvement reported as made, with no score before and after
 - Results reported without the baseline, the number of runs or the cost
 - A summary that mentions the gains and leaves out the cases that got worse
 
@@ -168,7 +180,7 @@ Before calling the change done:
 - [ ] The cases were written before the change and seen to fail
 - [ ] Each case has a result grader, and model judges are used only on short outputs
 - [ ] Safety cases exist for every must-refuse rule and pass on every run
-- [ ] The user saw each edit's result and decided on it, and undone edits left no trace in the skill
+- [ ] The user saw each edit's score before and after, with the number of runs, and decided on it, and undone edits left no trace in the skill
 - [ ] The full suite passes at the pass mark, run several times per case
 - [ ] The baseline was run, or its reuse was reported, and every case with no gain is reported
 - [ ] For an assessed skill, the final scores are set beside the assessment's

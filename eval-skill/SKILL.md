@@ -123,7 +123,7 @@ Then follow the `eval-driven-development` skill and give it:
 - the improvements they picked, with their labels
 - the two models, and full or quick
 - where the cases are and which runner they use
-- this assessment's scores and where its results are saved
+- this assessment's scores for each case, with the number of runs, and where its results are saved. They are the "before" that each improvement is measured against
 - what the user has agreed to spend. The improvements and the final check cost more, so agree that first
 
 It stops after each improvement, and runs the final comparison on both models. Don't add stops or a final run of your own.
