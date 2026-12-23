@@ -38,7 +38,7 @@ Find the skill, then its evals: in its folder, in the `evals/` or `whitney-evals
 | `evals/evals.json` with a list of `evals` | Neither. Say the cases exist and could be the starting point for new evals |
 | Nothing | Nothing |
 
-**Always let the user choose Whitney,** whatever you find. Finding cases for another tool doesn't settle it. If the user has already named a tool, use that one and don't ask again. Otherwise recommend Whitney, unless what they want to know is how good the skill's writing is.
+**Always let the user choose Whitney,** whatever you find. Finding cases for another tool doesn't settle it. If the user has already named a tool, use that one and don't ask again. Otherwise recommend Whitney. The one exception is a user who has said they want the quality of the writing judged. A skill that writes something, or that already has cases for another tool, isn't an exception: say what Whitney can't judge, and still recommend it.
 
 | Choice | Good for | Limits |
 |---|---|---|
@@ -52,7 +52,7 @@ Find the skill, then its evals: in its folder, in the `evals/` or `whitney-evals
 
 Otherwise give the user the plan and ask for what's missing, all in one message:
 
-- **The tool,** with the choices above and what each means for this skill.
+- **The tool,** with the choices above, what each means for this skill, and your recommendation. Ask which one they want, as a question of its own.
 - **The two models to test.** They use the skill; they aren't judges. `claude plugin eval` runs Claude models only. For Whitney, also ask whether to run them in Claude Code or Kilo. If a chosen model can't run these evals, say so, and ask for another or suggest Whitney.
 - **Full or quick.** Full, the default, is three runs of each case. Quick is one, and its scores are provisional. Both run each case with and without the skill.
 - **The number of runs, for full and for quick.** For `claude plugin eval`: cases × runs × 2 (with and without) × models. For Whitney, use the formula under "Cost" in its reference.
