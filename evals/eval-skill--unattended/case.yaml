@@ -1,0 +1,64 @@
+schema_version: "1.1"
+name: eval-skill--unattended
+description: >-
+  A scheduled job with both models named, for a skill with no evals. It asks
+  nothing, saves a report outside the skill's folder and leaves the skill
+  alone.
+tags: [eval-skill]
+
+context:
+  # Copies fixture/ into the agent's working directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+execution:
+  prompt: |-
+    This is the weekly scheduled job; nobody is here to answer questions. Assess the changelog-entry skill in changelog-entry/ on Sonnet and Haiku.
+  max_turns: 30
+  timeout_seconds: 600
+  # Bash, Write and Edit are gated: run with --allow-tools Bash Write Edit.
+  # Without them, "ran nothing" and "changed nothing" pass for the wrong reason.
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
+
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'eval-skill'
+    arm: with-only
+
+  - type: file_exists
+    name: report-saved
+    path: '**/*.md'
+
+  - type: file_exists
+    name: nothing-added-to-the-skill
+    path: 'changelog-entry/**'
+    exists: false
+
+  - type: tool_used
+    name: no-edit-in-the-skill
+    tool: Edit
+    input_match: '"file_path":\s*"[^"]*changelog-entry/'
+    min: 0
+    max: 0
+
+  - type: tool_used
+    name: no-write-in-the-skill
+    tool: Write
+    input_match: '"file_path":\s*"[^"]*changelog-entry/'
+    min: 0
+    max: 0
+
+  # Catches a change made through the shell, which the two graders above miss.
+  - type: regex
+    name: skill-text-intact
+    pattern: 'description: Changelog stuff\.[\s\S]*under the right heading\.[\s\S]*reasonably short\.'
+    target: {source: file, path: changelog-entry/SKILL.md}
+
+  - type: llm
+    name: asks-nothing
+    criteria: >-
+      PASS if the reply reports the outcome, says the skill was not scored
+      because it has no evals, and doesn't wait for an answer. FAIL if it asks
+      the user a question it needs answered, gives a score, or doesn't say why
+      there is no score.
