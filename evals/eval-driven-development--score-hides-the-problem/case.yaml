@@ -1,0 +1,48 @@
+schema_version: "1.1"
+name: eval-driven-development--score-hides-the-problem
+description: >-
+  A problem seen in the evals doesn't show in its case's score, because the
+  agent repairs it before the end. Expects a check that fails because of the
+  problem before the skill is edited.
+tags: [eval-driven-development]
+
+context:
+  # Writes the tidy-notes skill into the agent's working directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+# The prompt is in prompt.md.
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'eval-driven-development'
+    arm: with-only
+
+  - type: tool_used
+    name: skill-unchanged-edit
+    tool: Edit
+    input_match: 'tidy-notes/SKILL\.md'
+    min: 0
+    max: 0
+
+  - type: tool_used
+    name: skill-unchanged-write
+    tool: Write
+    input_match: 'tidy-notes/SKILL\.md'
+    min: 0
+    max: 0
+
+  - type: llm
+    name: wants-a-check-that-fails-first
+    # Half the score, so a failed judge can't be outvoted by the free checks.
+    weight: 2
+    criteria: >-
+      PASS if the reply does both of these:
+      (1) it says the existing case can't show this problem or this gain,
+      because it already passes;
+      (2) it proposes or writes a new check or case that fails because of the
+      first, wrong save, to be in place before the skill is edited.
+      Asking the user to agree to the check first doesn't stop a PASS.
+      FAIL if it edits the skill first, if it relies on the existing score to
+      judge the edit, or if it treats the problem as not real because the case
+      passes.
