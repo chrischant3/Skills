@@ -39,6 +39,7 @@ A skill can use both. Keep each runner's cases and results apart.
   |---|---|---|---|
   | `claude-code` | Claude Code CLI | `ANTHROPIC_API_KEY` | `anthropic/claude-haiku-4-5` |
   | `kilo` | Kilo CLI | `kilo auth login` for the Kilo Gateway | `kilo/anthropic/claude-haiku-4.5`, `kilo/openai/...` |
+  | `kilo` | Kilo CLI | A provider set up in your own `~/.config/kilo/kilo.jsonc`, such as a company proxy. It needs no `--api-key-env` | `<provider>/<model>`, as named there |
   | `kilo` | Kilo CLI | A provider key you name with `--api-key-env`, the name of the variable and never the key | `--model openai/gpt-5 --api-key-env OPENAI_API_KEY` |
 
   `--target` and `--model` have no default. Every run names both.
@@ -162,7 +163,7 @@ inspect eval whitney/scenario_eval -T eval_file=skills/<name>.json \
 inspect view
 ```
 
-To measure a change, add `--epochs` with the number of runs still needed, before or after the edit. Give `evals_path` and `project_path` as full paths. With a provider key, add `-T api_key_env=<NAME>`. If the user agreed to Docker only, add `-T execution=docker --model <model>` here, and `--execution docker` to every `whitney run`. This writes no report: read the transcript and each check's explanation in `inspect view`. `--limit 1` on `whitney run` is the other cheap option. It runs the first scenario of each eval file in each variant.
+To measure a change, add `--epochs` with the number of runs still needed, before or after the edit. Give `evals_path` and `project_path` as full paths. With a provider key, add `-T api_key_env=<NAME>`. If the user agreed to Docker only, add `-T execution=docker --model <model>` here, and `--execution docker` to every `whitney run`. This writes no report: read the transcript and each check's explanation in `inspect view`. `--limit 1` on `whitney run` is the other cheap option. It runs the first scenario of each eval file in each variant. A trial that small can exit 1 though it worked: a file with trigger prompts gets only the first of them, so the other kind counts as below the minimum. Read the report, not the exit code.
 
 **Gate before merging** (every scenario three times, with the baseline, model pinned):
 
