@@ -185,6 +185,48 @@ def test_building_a_project_leaves_a_linked_skill_alone(tmp_path):
     assert [p.name for p in built.iterdir()] == ["SKILL.md"]
 
 
+def test_a_new_copy_of_the_skill_always_has_the_latest_text(tmp_path):
+    guide = (SKILL_DIR / "references/claude-plugin-eval.md").read_text(encoding="utf-8")
+    commands = re.search(r"```bash\n(copy=\$\(mktemp -d\)\n.*?)```", guide, re.S)[1]
+    original = tmp_path / "clone/my-skill"
+    for name in ["SKILL.md", "evals/case/prompt.md", "tests/test_it.py"]:
+        (original / name).parent.mkdir(parents=True, exist_ok=True)
+        (original / name).write_text("old", encoding="utf-8")
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "my-skill").symlink_to(original)
+
+    def build() -> Path:
+        run = subprocess.run(
+            ["bash", "-ec", f'{commands}\necho "$copy"'],
+            cwd=work,
+            env={**os.environ, "TMPDIR": str(tmp_path)},
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return Path(run.stdout.splitlines()[-1])
+
+    build()
+    (original / "SKILL.md").write_text("new", encoding="utf-8")
+    plugin = build()
+
+    assert (plugin / "my-skill/SKILL.md").read_text(encoding="utf-8") == "new"
+    assert [p.name for p in (plugin / "my-skill").iterdir()] == ["SKILL.md"]
+    assert (plugin / "evals/case/prompt.md").is_file()
+    manifest = json.loads((plugin / ".claude-plugin/plugin.json").read_text())
+    assert manifest["skills"] == ["./my-skill"]
+    assert (original / "evals/case/prompt.md").is_file()
+    assert (original / "tests/test_it.py").is_file()
+
+
+def test_the_loop_keeps_to_what_the_evals_were_allowed_to_do():
+    loop = section("The Loop").split("### 1.", 1)[0]
+    assert re.search(r"agreed the evals may do", loop)
+    whitney = (SKILL_DIR / "references/whitney.md").read_text(encoding="utf-8")
+    assert "-T execution=docker --model" in whitney
+
+
 def test_the_agreed_spend_is_a_limit_on_the_whole_job():
     loop = section("The Loop").split("### 1.", 1)[0]
     assert "running total" in loop and "stop and ask" in loop

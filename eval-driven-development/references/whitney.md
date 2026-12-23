@@ -162,7 +162,7 @@ inspect eval whitney/scenario_eval -T eval_file=skills/<name>.json \
 inspect view
 ```
 
-To measure a change, add `--epochs` with the number of runs still needed, before or after the edit. Give `evals_path` and `project_path` as full paths. With a provider key, add `-T api_key_env=<NAME>`. This writes no report: read the transcript and each check's explanation in `inspect view`. `--limit 1` on `whitney run` is the other cheap option. It runs the first scenario of each eval file in each variant.
+To measure a change, add `--epochs` with the number of runs still needed, before or after the edit. Give `evals_path` and `project_path` as full paths. With a provider key, add `-T api_key_env=<NAME>`. If the user agreed to Docker only, add `-T execution=docker --model <model>` here, and `--execution docker` to every `whitney run`. This writes no report: read the transcript and each check's explanation in `inspect view`. `--limit 1` on `whitney run` is the other cheap option. It runs the first scenario of each eval file in each variant.
 
 **Gate before merging** (every scenario three times, with the baseline, model pinned):
 

@@ -50,7 +50,7 @@ The steps name no tool. Commands and file formats for the runner in use are in a
 
 **If the user wants improvements but hasn't said which,** list them, ask which to make and what you may spend, and end your turn. "Yes please" to an assessment isn't a choice. Until they answer, edit nothing and run nothing.
 
-**If you were given improvements to make**, by the user or by another skill, take them one at a time through steps 1 to 4, then do step 5 once at the end. You need the skill's path, the chosen improvements (each marked "seen in the evals" or "audit only"), the models, where the cases are and what runs them, the assessment's scores, and what the user has agreed to spend. Look for anything missing before you ask for it.
+**If you were given improvements to make**, by the user or by another skill, take them one at a time through steps 1 to 4, then do step 5 once at the end. You need the skill's path, the chosen improvements (each marked "seen in the evals" or "audit only"), the models, where the cases are and what runs them, the assessment's scores, what the user has agreed to spend, and what they agreed the evals may do on their machine, such as run a plugin they trust, or run only in Docker. Keep every run within both. Look for anything missing before you ask for it.
 
 **Ask at each stop, and wait.** With no question tool, ask in your reply and end the turn. Skip the questions only when the request or system prompt says outright that the run is unattended. An unattended run doesn't edit the skill: report what you would change and why.
 

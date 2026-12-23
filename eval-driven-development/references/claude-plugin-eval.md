@@ -19,7 +19,21 @@ It evaluates a **plugin**, not a bare skill folder. If your skills aren't in a p
 
 Save it as `.claude-plugin/plugin.json` and check it with `claude plugin validate .`.
 
-To test a skill without adding a manifest to its project, build the plugin in a temporary folder. Copy in the skill and its cases with `cp -RL`: an installed skill is often a link, and `-L` copies the files behind it. The plugin holds copies, so make every edit to the real skill, then copy it in again before each run, or the run tests the old text.
+To test a skill without adding a manifest to its project, build the plugin from copies in a new temporary folder:
+
+```bash
+copy=$(mktemp -d)
+mkdir "$copy/.claude-plugin"
+echo '{"name": "skill-copy", "version": "0.1.0", "description": "A copy to test.", "skills": ["./my-skill"]}' > "$copy/.claude-plugin/plugin.json"
+cp -RL my-skill "$copy/my-skill"
+cp -RL my-skill/evals "$copy/evals"
+rm -rf "$copy/my-skill/evals" "$copy/my-skill/tests"
+```
+
+Then use `claude plugin eval "$copy"` in place of `claude plugin eval .` below, with `--output-dir` so the results outlive the copy.
+
+- **Keep the `-L`.** An installed skill is often a link, and without `-L` the last line deletes the real skill's `evals/` and `tests/`.
+- **Edit the real skill, and build a new copy before each run.** An old copy tests the old text.
 
 ## Where cases live
 

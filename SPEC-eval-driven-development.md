@@ -42,8 +42,8 @@ claude plugin eval . --case <name> --runs 1 --ablation none --max-cost-usd 1
 # One skill's cases, with baseline
 claude plugin eval . --tag eval-driven-development -j 6 --scaffold --allow-tools Write Edit --max-cost-usd 12
 
-# Full gated run before merging
-claude plugin eval . --trust-plugin -j 6 --scaffold --allow-tools Bash Write Edit --threshold 0.8 --model <pinned model> --no-publish --max-cost-usd 20 --json results.json
+# Gated run before merging: one skill at a time, with the command and cap for each in docs/testing-runbook.md
+claude plugin eval . --tag <skill> --trust-plugin -j 6 --scaffold --allow-tools Bash Write Edit --threshold 0.8 --model <pinned model> --no-publish --max-cost-usd <cap>
 
 # Structure tests
 python3 -m pytest -q -p no:cacheprovider eval-driven-development/tests

@@ -81,7 +81,7 @@ Leave out `--json`, which hides the progress lines; the scores are also in `aggr
 
 - **Find Whitney.** Follow the `write-evals` link in the skills folder (such as `~/.claude/skills/`) to the Whitney checkout it points into. If there is no link, ask for the path. If there is no checkout, do the audit only and say why.
 - **Give it a project path.** Whitney needs a project with the skill at `.claude/skills/<name>/`. If the skill isn't in one, build a project in a temporary folder, as "What it needs" in the reference describes.
-- Run `whitney validate` first, which is free. Leave the number running at once at Whitney's default, and put `--results-dir` and `--log-dir` outside the skill. Keep the logs: the next estimate comes from them.
+- Run `whitney validate` first, which is free. Then add `--execution docker` to each run if the user agreed to Docker. Leave the number running at once at Whitney's default, and put `--results-dir` and `--log-dir` outside the skill. Keep the logs: the next estimate comes from them.
 
 **Keep results and logs out of git,** whichever tool you use: they hold full transcripts. Put them outside the repository, or in a folder it ignores.
 
@@ -128,6 +128,7 @@ Then follow the `eval-driven-development` skill and give it:
 - where the cases are and which runner they use. If you scored a copy in a temporary plugin or project, say so and give its path
 - this assessment's scores for each case, with the number of runs, and where its results are saved. They are the "before" that each improvement is measured against
 - what the user has agreed to spend. The improvements and the final check cost more, so agree that first
+- what they agreed the evals may do: trust, scaffold scripts, tools, and Docker or local for Whitney
 
 It stops after each improvement, and runs the final comparison on both models. Don't add stops or a final run of your own.
 
@@ -146,7 +147,7 @@ This applies only when the request or system prompt says so.
 
 - **No models named:** stop before running anything, and say the models are missing.
 - **Models named:** that is the go-ahead for steps 1 to 3 on those models, full unless the request says quick. Set a cost cap and state it. Ask nothing: where something is missing, leave that part out and say so.
-- **It isn't agreement to trust the plugin, run scaffold scripts or grant tools.** Use those flags only if the request allows them. If the evals can't run without one, list those cases as not scored and name the flag.
+- **It isn't agreement to what the evals may do on this machine.** Use `--trust-plugin`, `--scaffold` and `--allow-tools` only if the request allows them. Run Whitney with `--execution docker` unless the request allows local runs. List any case that can't run that way as not scored, and say what it needs.
 - **No tool named:** use the evals the skill has, and say which tool that was. Don't write new ones.
 - Wait for the runs to finish before you end your turn, or they may be stopped.
 - Save the report in the folder you were started in, but outside the skill's folder. A temporary folder may be gone by the time someone looks. Say where it is, and stop.
@@ -156,7 +157,7 @@ This applies only when the request or system prompt says so.
 - [ ] The user agreed to the plan before any eval ran, or the request said nobody was there and named the models
 - [ ] The user could choose Whitney, or had already named a tool
 - [ ] Each model has its own scores and gain, and quick scores are called provisional
-- [ ] The user agreed to what the evals may do on their machine
+- [ ] The user agreed to what the evals may do on their machine, or an unattended run did only what the request allowed
 - [ ] The user saw an estimated cost before the runs, or was told there was nothing to base one on, and the report says what they cost
 - [ ] Audit findings are separate and called unproven
 - [ ] The skill's folder is unchanged, unless the user picked improvements to make
