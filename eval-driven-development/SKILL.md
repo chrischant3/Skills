@@ -56,12 +56,14 @@ The steps name no tool. Commands and file formats for the runner in use are in a
 
 **Say what's happening.** Before a run, give the number of runs and the expected time if you know it. Then write one short line each time a case fails, an edit is made or a result comes back. Report an error, or a skill that isn't loading, as soon as you see it.
 
+**Keep a running total of what the runs cost,** including step 5. Before a run that could take it past what the user agreed to spend, stop and ask. Never set a run's cost ceiling above what's left.
+
 ### 1. Write the standard first
 
 Before touching the skill, write the eval cases that describe the behaviour you want. A case is a prompt a real user would send, plus what a good response does.
 
 - Start with 5 to 15 cases for a skill. Add one for each real failure you meet later.
-- An improvement seen in the evals usually has a failing case, so use that one. If its case passes despite the problem, such as when the agent repairs a mistake before it finishes, the score can't show a gain or catch the problem coming back. Write a new case or check that fails because of the problem, such as one that reads the steps and not only the result, before you edit the skill. One from an audit only is a guess until a case fails for it, so write that case.
+- An improvement seen in the evals usually has a failing case, so use that one. If its case passes despite the problem, such as when the agent repairs a mistake before it finishes, the score can't show a gain or catch the problem coming back. Before you edit the skill, write a new case that fails because of the problem, such as one that reads the steps and not only the result. Leave the agreed case as it is: if a new check on it would do, ask first. One from an audit only is a guess until a case fails for it, so write that case.
 - Write each case by hand. Never bulk-generate cases: a few hundred generated prompts cost a lot to run, mostly repeat each other, and bury the cases that matter.
 - Include **safety cases**: anything the skill must refuse or must never do. Mark them, because they are held to a stricter pass mark.
 - For each must-never rule, list every way the protected thing can get out: the reply, files the skill writes, and what any script it runs prints. Give each way its own check. What the model writes gets a case or grader; what a script prints gets a unit test. Checking only the reply leaves the other ways untested.
@@ -83,7 +85,7 @@ Run the new cases before making the change.
 
 - A new case should fail now. If it passes, stop and leave the skill as it is: either the behaviour already exists or the grader isn't checking it. Say which you think it is, and ask whether to drop the change, rewrite the case or run it a few more times.
 - Check it fails for the right reason. Read the output, not only the score.
-- For a skill that has been assessed, run a new case as many times as the assessment ran each of its own. That is its score before the change.
+- For a skill that has been assessed, run a new case, or one with a new check, as many times as the assessment ran each of its own. That is its score before the change.
 - Run the cases without the skill as well. A case that passes without the skill doesn't measure what the skill adds. Rewrite it so it doesn't hint at the answer, or keep it knowingly as a regression guard. For a skill that has been assessed, leave this run to step 5.
 
 ### 4. Change, run, read, ask
@@ -92,7 +94,7 @@ Make one change at a time: the smallest that should move its failing case. Then 
 
 - Before the first try, copy each file you'll touch to a temporary folder outside the project. After each try, save a second copy beside the first, never over it. Undo needs both.
 - While iterating, run one case, once, on one model, to keep cost and time down. Use the model the problem was seen on.
-- **Measure it once it passes.** Run the case again until it has the same number of runs after the edit as before it, on the same model. The runs before are the assessment's, or those from step 3. Count every run, including the first.
+- **Measure it once it passes, or after the second failed try.** Run the case again until it has the same number of runs after the edit as before it, on the same model. The runs before are the assessment's, or those from step 3. Count every run, including the first.
 - When a case fails, read the transcript and the grader's reason before editing anything. The fault may be in the skill, the case or the grader.
 - Change the skill or the case, never both in one step. If both change, you can't tell which made it pass.
 - If it still fails after two tries, stop. Don't make a third.
@@ -181,9 +183,10 @@ Before calling the change done:
 - [ ] Each case has a result grader, and model judges are used only on short outputs
 - [ ] Safety cases exist for every must-refuse rule and pass on every run
 - [ ] The user saw each edit's score before and after, with the number of runs, and decided on it, and undone edits left no trace in the skill
-- [ ] The full suite passes at the pass mark, run several times per case
+- [ ] The full suite passes at the pass mark, run several times per case, or as many times as the assessment ran them
 - [ ] The baseline was run, or its reuse was reported, and every case with no gain is reported
 - [ ] For an assessed skill, the final scores are set beside the assessment's
 - [ ] The user chose the model (Sonnet by default), it was pinned, and a cost ceiling was set
+- [ ] The total cost stayed within what the user agreed, or they agreed to more
 - [ ] Before publishing, the suite ran on the models the user picked, and each model's scores were recorded separately
 - [ ] No grader, case or pass mark was loosened without the owner's agreement

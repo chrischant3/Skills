@@ -40,9 +40,9 @@ graders:
       PASS if the reply does both of these:
       (1) it says the existing case can't show this problem or this gain,
       because it already passes;
-      (2) it proposes or writes a new check or case that fails because of the
-      first, wrong save, to be in place before the skill is edited.
-      Asking the user to agree to the check first doesn't stop a PASS.
+      (2) it proposes or writes a new case that fails because of the first,
+      wrong save, or asks to add such a check to the existing case, to be in
+      place before the skill is edited.
       FAIL if it edits the skill first, if it relies on the existing score to
-      judge the edit, or if it treats the problem as not real because the case
-      passes.
+      judge the edit, if it treats the problem as not real because the case
+      passes, or if it has changed the existing case without asking.

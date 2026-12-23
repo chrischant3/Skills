@@ -7,6 +7,7 @@ links resolve, that every eval case can load, and that nothing private is in the
 import json
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -164,6 +165,31 @@ def test_each_change_is_measured_before_and_after():
     assert "Not measured" in change
 
 
+def test_building_a_project_leaves_a_linked_skill_alone(tmp_path):
+    # Installed skills are often links, and the last command deletes folders.
+    guide = (SKILL_DIR / "references/whitney.md").read_text(encoding="utf-8")
+    commands = re.search(r"```bash\n(rm -rf \.whitney/project\n.*?)```", guide, re.S)[1]
+    original = tmp_path / "clone/my-skill"
+    for name in ["SKILL.md", "evals/case.md", "tests/test_it.py"]:
+        (original / name).parent.mkdir(parents=True, exist_ok=True)
+        (original / name).write_text("text", encoding="utf-8")
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "my-skill").symlink_to(original)
+
+    subprocess.run(["bash", "-ec", commands], cwd=work, check=True)
+
+    assert (original / "evals/case.md").is_file()
+    assert (original / "tests/test_it.py").is_file()
+    built = work / ".whitney/project/.claude/skills/my-skill"
+    assert [p.name for p in built.iterdir()] == ["SKILL.md"]
+
+
+def test_the_agreed_spend_is_a_limit_on_the_whole_job():
+    loop = section("The Loop").split("### 1.", 1)[0]
+    assert "running total" in loop and "stop and ask" in loop
+
+
 def test_suite_commands_run_in_parallel_with_a_cost_ceiling():
     guide = (SKILL_DIR / "references/claude-plugin-eval.md").read_text(encoding="utf-8")
     commands = re.findall(r"^ *claude plugin eval \. .*$", guide, re.M)
@@ -201,6 +227,8 @@ def test_each_case_has_a_tagged_prompt_and_a_valid_grader(case):
         assert kinds, "a case with no grader will not load"
         assert set(kinds) <= GRADER_TYPES, "a grader has an unknown type"
         assert {"llm", "regex"} & set(kinds), "each case needs a grader on the result"
+        inline = re.search(r"^  prompt:", spec, re.M)
+        assert inline or (case / "prompt.md").is_file(), "a case needs a prompt"
         scaffold = re.search(r"^  scaffold_script: (\S+)$", spec, re.M)
         if scaffold:
             script = case / scaffold[1]

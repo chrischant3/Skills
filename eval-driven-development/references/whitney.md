@@ -15,7 +15,7 @@ Choose Whitney when you need either of these:
 - **Models from other providers.** The `kilo` target reaches any model the Kilo Gateway serves, such as `kilo/openai/...`, or a provider whose API key you name. `claude plugin eval` runs Claude models only.
 - **Evidence from what the agent did, not what it said.** Whitney's checks read commits, files, tool calls and refusals. A skill whose rules are about actions (never commit a secret, write this file, run the tests before pushing) is checked on the action itself.
 
-Stay with [`claude plugin eval`](claude-plugin-eval.md) when the skill's output is advice or a report whose quality needs a model judge, or when you need a cost ceiling. Whitney has neither ([What Whitney doesn't do](#what-whitney-doesnt-do)).
+Stay with [`claude plugin eval`](claude-plugin-eval.md) when the skill's output is advice or a report whose quality needs a model judge, or when you need a cost ceiling. Whitney has neither ([What Whitney doesn't do](#what-whitney-doesnt-do)). When `eval-skill` sent you here, its rule for recommending a tool applies instead.
 
 A skill can use both. Keep each runner's cases and results apart.
 
@@ -51,12 +51,13 @@ A skill can use both. Keep each runner's cases and results apart.
 ```bash
 rm -rf .whitney/project
 mkdir -p .whitney/project/.claude/skills
-cp -R my-skill .whitney/project/.claude/skills/
+cp -RL my-skill .whitney/project/.claude/skills/
 rm -rf .whitney/project/.claude/skills/my-skill/evals .whitney/project/.claude/skills/my-skill/tests
 ```
 
 Then pass `--project-path .whitney/project`, and add `.whitney/` to `.gitignore`.
 
+- **Keep the `-L`.** An installed skill is often a link. Without `-L` the copy is a link too, and the last line deletes the real skill's `evals/` and `tests/`.
 - **Leave out the skill's own `evals/` and `tests/`,** as the last line does. Whitney copies the skill's whole folder into every run, so another tool's cases and expected answers would sit in front of the agent.
 - **For the `kilo` target, add a `kilo.jsonc`** to the project. One that holds only `{}` is enough.
 
@@ -161,7 +162,7 @@ inspect eval whitney/scenario_eval -T eval_file=skills/<name>.json \
 inspect view
 ```
 
-To measure a change, add `--epochs` with the number of runs still needed after the edit. Give `evals_path` and `project_path` as full paths. With a provider key, add `-T api_key_env=<NAME>`. This writes no report: read the transcript and each check's explanation in `inspect view`. `--limit 1` on `whitney run` is the other cheap option. It runs the first scenario of each eval file in each variant.
+To measure a change, add `--epochs` with the number of runs still needed, before or after the edit. Give `evals_path` and `project_path` as full paths. With a provider key, add `-T api_key_env=<NAME>`. This writes no report: read the transcript and each check's explanation in `inspect view`. `--limit 1` on `whitney run` is the other cheap option. It runs the first scenario of each eval file in each variant.
 
 **Gate before merging** (every scenario three times, with the baseline, model pinned):
 

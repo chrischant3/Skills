@@ -19,6 +19,8 @@ It evaluates a **plugin**, not a bare skill folder. If your skills aren't in a p
 
 Save it as `.claude-plugin/plugin.json` and check it with `claude plugin validate .`.
 
+To test a skill without adding a manifest to its project, build the plugin in a temporary folder. Copy in the skill and its cases with `cp -RL`: an installed skill is often a link, and `-L` copies the files behind it. The plugin holds copies, so make every edit to the real skill, then copy it in again before each run, or the run tests the old text.
+
 ## Where cases live
 
 ```
@@ -97,7 +99,7 @@ Patterns are JavaScript regular expressions. Use `flags: i`, not `(?i)`. By defa
 claude plugin eval . --case <case-name> --runs 1 --ablation none --max-cost-usd 1
 ```
 
-To measure a change, raise `--runs` to the number still needed after the edit. Add `--model <model>` to use the model the problem was seen on. The summary gives the cost, and the report has the reply to quote.
+To measure a change, raise `--runs` to the number still needed, before or after the edit. Add `--model <model>` to use the model the problem was seen on. The summary gives the cost, and the report has the reply to quote.
 
 **Run suites six at a time.** `-j 6` cuts a suite's time to a fraction: one of 12 cases took about 6 minutes on two models instead of 35. The runs share your account's rate limit, so lower it if runs end on rate-limit errors. The cost ceiling is checked before each run starts, so up to six runs in flight can take the total past it.
 
@@ -147,7 +149,7 @@ Then run the gate with `--ablation none` added, and take each case's `aggregates
 
 With `--ablation none` the skill-fired check counts towards the score, and so does any grader marked `arm: with-only`. In a run with a baseline they don't. So before comparing a case with a saved score, or with the threshold, leave those graders out: score each run on the rest (by `weight`, if set) and take the mean. The exit code doesn't do this, so judge the pass mark from the scores you worked out.
 
-Useful options: `--json <file>` writes the full result; `--judge-model <model>` changes the judge; `--trust-plugin` skips the first-run trust question (needed where there is no terminal, such as CI).
+Useful options: `--json <file>` writes the full result; `--judge-model <model>` changes the judge; `--trust-plugin` skips the first-run trust question (needed where there is no terminal, such as CI). The plugin's hooks run as the user, outside the sandbox, so use it only when the user has said they trust the plugin.
 
 ## Reading the result
 
