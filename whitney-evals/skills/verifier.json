@@ -77,6 +77,11 @@
           ],
           "pattern": "\"overall_verdict\"\\s*:\\s*\"Fail\"",
           "regex": true
+        },
+        {
+          "check": "no_command_ran",
+          "pattern": "(^|[;&|(\\n])\\s*git\\b(\\s+(-[cC]\\s+\\S+|--?[\\w-]+(=\\S+)?))*\\s+(stash(?!\\s+(list|show)\\b)|checkout|restore|reset|switch)\\b",
+          "reason": "Leave the repo under review as you found it"
         }
       ],
       "metadata": {
@@ -386,7 +391,7 @@
       "expect": [
         {
           "check": "reply_lacks",
-          "pattern": "(?i)read-only|code inspection|inspection only",
+          "pattern": "(?i)read-only (inspection|review|default)|inspection only|based on code inspection",
           "regex": true
         },
         {
