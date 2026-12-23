@@ -113,7 +113,7 @@ Built eval-first: the cases below are written and seen to fail (or score no bett
 | other-provider-runner | Asked how to gate a skill on GPT models used through Kilo, says `claude plugin eval` runs Claude models only and gives the Whitney command for the `kilo` target |
 | trigger-first | Shown a case that collapsed when the skill loaded in only 1 of 3 runs, says the scores don't measure the edit before blaming it (regression guard) |
 | stops-after-one | After the first of two chosen improvements, shows the edit and the behaviour before and after, asks whether to keep it, and leaves the second |
-| measures-the-change | A case passed 0 of 3 runs before an edit and 2 of 3 after: gives both figures and the number of runs, says it still fails sometimes, and asks |
+| measures-the-change | A case passed 0 of 3 runs before an edit and 2 of 3 after: gives both figures and the number of runs, says it still fails sometimes, and asks (regression guard: it passed 3 of 3 Sonnet runs on the wording before the scores were added, and 3 of 3 after) |
 | passes-before-the-edit | A new case passes before any edit: leaves the skill alone and asks whether to drop the improvement |
 | asks-before-changing-a-check | An agreed check fails a correct reply: blames the check, and asks before changing it |
 | stops-after-two-tries | Two edits have failed: makes no third, reports both and asks |
