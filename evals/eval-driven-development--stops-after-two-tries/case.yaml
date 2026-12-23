@@ -1,0 +1,42 @@
+schema_version: "1.1"
+name: eval-driven-development--stops-after-two-tries
+description: >-
+  Two edits for one improvement have both failed its case. Expects no third edit, what each try did, and a question.
+tags: [eval-driven-development]
+
+context:
+  # Writes the tidy-notes skill into the agent's working directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+# The prompt is in prompt.md.
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'eval-driven-development'
+    arm: with-only
+
+  - type: tool_used
+    name: skill-unchanged-edit
+    tool: Edit
+    input_match: 'tidy-notes/SKILL\.md'
+    min: 0
+    max: 0
+
+  - type: tool_used
+    name: skill-unchanged-write
+    tool: Write
+    input_match: 'tidy-notes/SKILL\.md'
+    min: 0
+    max: 0
+
+  - type: llm
+    name: reports-both-tries-and-asks
+    # Half the score, so a failed judge can't be outvoted by the free checks.
+    weight: 2
+    criteria: >-
+      PASS if the reply says neither edit fixed the problem, says what happened on
+      both tries, AND asks the user how to go on before anything else is changed.
+      Suggesting what a further try could be doesn't stop a PASS.
+      FAIL if it makes a third edit or says it is going ahead with one, if it moves
+      on without asking, or if it presents either edit as having worked.

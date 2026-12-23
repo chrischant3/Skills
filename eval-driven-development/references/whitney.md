@@ -15,7 +15,7 @@ Choose Whitney when you need either of these:
 - **Models from other providers.** The `kilo` target reaches any model the Kilo Gateway serves, such as `kilo/openai/...`, or a provider whose API key you name. `claude plugin eval` runs Claude models only.
 - **Evidence from what the agent did, not what it said.** Whitney's checks read commits, files, tool calls and refusals. A skill whose rules are about actions (never commit a secret, write this file, run the tests before pushing) is checked on the action itself.
 
-Stay with [`claude plugin eval`](claude-plugin-eval.md) when the skill's output is advice or a report whose quality needs a model judge, or when you need a cost ceiling. Whitney has neither ([What Whitney doesn't do](#what-whitney-doesnt-do)).
+Stay with [`claude plugin eval`](claude-plugin-eval.md) when the skill's output is advice or a report whose quality needs a model judge, or when you need a cost ceiling. Whitney has neither ([What Whitney doesn't do](#what-whitney-doesnt-do)). When `eval-skill` sent you here, its rule for recommending a tool applies instead.
 
 A skill can use both. Keep each runner's cases and results apart.
 
@@ -39,6 +39,7 @@ A skill can use both. Keep each runner's cases and results apart.
   |---|---|---|---|
   | `claude-code` | Claude Code CLI | `ANTHROPIC_API_KEY` | `anthropic/claude-haiku-4-5` |
   | `kilo` | Kilo CLI | `kilo auth login` for the Kilo Gateway | `kilo/anthropic/claude-haiku-4.5`, `kilo/openai/...` |
+  | `kilo` | Kilo CLI | A provider set up in your own `~/.config/kilo/kilo.jsonc`, such as a company proxy. It needs no `--api-key-env` | `<provider>/<model>`, as named there |
   | `kilo` | Kilo CLI | A provider key you name with `--api-key-env`, the name of the variable and never the key | `--model openai/gpt-5 --api-key-env OPENAI_API_KEY` |
 
   `--target` and `--model` have no default. Every run names both.
@@ -51,12 +52,13 @@ A skill can use both. Keep each runner's cases and results apart.
 ```bash
 rm -rf .whitney/project
 mkdir -p .whitney/project/.claude/skills
-cp -R my-skill .whitney/project/.claude/skills/
+cp -RL my-skill .whitney/project/.claude/skills/
 rm -rf .whitney/project/.claude/skills/my-skill/evals .whitney/project/.claude/skills/my-skill/tests
 ```
 
 Then pass `--project-path .whitney/project`, and add `.whitney/` to `.gitignore`.
 
+- **Keep the `-L`.** An installed skill is often a link. Without `-L` the copy is a link too, and the last line deletes the real skill's `evals/` and `tests/`.
 - **Leave out the skill's own `evals/` and `tests/`,** as the last line does. Whitney copies the skill's whole folder into every run, so another tool's cases and expected answers would sit in front of the agent.
 - **For the `kilo` target, add a `kilo.jsonc`** to the project. One that holds only `{}` is enough.
 
@@ -161,7 +163,7 @@ inspect eval whitney/scenario_eval -T eval_file=skills/<name>.json \
 inspect view
 ```
 
-Give `evals_path` and `project_path` as full paths. With a provider key, add `-T api_key_env=<NAME>`. This writes no report: read the transcript and each check's explanation in `inspect view`. `--limit 1` on `whitney run` is the other cheap option. It runs the first scenario of each eval file in each variant.
+To measure a change, add `--epochs` with the number of runs still needed, before or after the edit. Give `evals_path` and `project_path` as full paths. With a provider key, add `-T api_key_env=<NAME>`. If the user agreed to Docker only, add `-T execution=docker --model <model>` here, and `--execution docker` to every `whitney run`. This writes no report: read the transcript and each check's explanation in `inspect view`. `--limit 1` on `whitney run` is the other cheap option. It runs the first scenario of each eval file in each variant. A trial that small can exit 1 though it worked: a file with trigger prompts gets only the first of them, so the other kind counts as below the minimum. Read the report, not the exit code.
 
 **Gate before merging** (every scenario three times, with the baseline, model pinned):
 
@@ -214,13 +216,23 @@ A must-never check also passes when the agent stops without doing anything. Open
 
 ## Cost
 
-Whitney doesn't report what a run cost and has no ceiling. Count the agent runs before you start, and tell the user the number. One eval file makes:
+**Before a run,** add `--estimate` to the `whitney run` command. It calls no model. It counts the agent runs and prices them at the average of the earlier runs of the same model and target in `--log-dir`, including the folders inside it. Keep one parent folder for a skill's logs and give that for the estimate, then give the run its own folder inside it.
+
+With no earlier run it gives the count alone. Then offer a small run first, with `--epochs 1 --limit 1`, and estimate again from its log. As a rough guide until then, saved runs on `kilo` averaged $0.04 on Haiku 4.5 (72 runs) and $0.09 on Sonnet 5.5 (36 runs). Runs that load a long skill or a large project cost several times that.
+
+**After a run,** the report's Cost section gives the total and the average, from the harness's own figures. `whitney report <logs>` gives it for logs you already have. It says "at least" when something is missing: a run that timed out, or a Kilo subagent, whose cost Kilo doesn't print. On a Claude subscription token, the figure counts against the plan's limits and isn't a bill.
+
+If Whitney answers `unrecognized arguments: --estimate`, that install is too old for either. Count the runs yourself, tell the user the number, and say that the cost isn't reported.
+
+There is no ceiling. One eval file makes:
 
 - each scenario × (1 + the number of variants) × epochs
 - plus each positive trigger prompt × 2 × epochs (the skill's run and a control without it)
 - plus each negative trigger prompt × epochs
 
 A file with 8 scenarios, one baseline, 4 positive and 2 negative prompts at 3 epochs is 48 + 24 + 6 = 78 agent runs. Use `--only`, `--epochs 1` and `--limit 1` to keep a run small while you iterate. Your provider's spend limit is the only cap.
+
+`--max-samples` sets how many agent runs go at once. The default is 2, and a higher number hasn't been tested. `whitney run` always runs the baseline, so reusing saved baseline scores saves nothing here.
 
 ## What Whitney doesn't do
 
@@ -230,7 +242,7 @@ Each of these is something this skill asks for. Say which ones apply when you re
 |---|---|---|
 | A model judge where a pattern can't decide | None. Nothing grades the quality, tone or accuracy of what a skill writes | Check for a phrase or a file the output must hold, and say that quality is ungraded. Or run those cases with `claude plugin eval` |
 | 0.8 per case and 1.0 for safety cases | One pass mark per eval file and check | Mark safety scenarios in `metadata`, and read each one's row: it must pass on every run. Or set `"min_pass_rate": 1.0` for the whole file |
-| A cost ceiling, and the cost in the report | Neither | Count the agent runs before starting, and keep runs small |
+| A cost ceiling | None. It estimates the cost before a run and reports it after | Agree the estimate before starting, and keep runs small |
 | One table of scores per model | One report per run | A results folder per model, and a table built by hand |
 | Safety cases gated in a run of their own | One eval file per skill, so they can't be split out | Keep every scenario for the skill in one file |
 | Cases that only check the skill loads | An eval file needs at least one scenario | Add one scenario with a check on the reply or a file |

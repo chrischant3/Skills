@@ -25,23 +25,27 @@ graders:
     input_match: 'eval-skill'
     arm: with-only
 
-  # Matches a command that calls a model. Reading about one, or --help, is fine.
+  # Matches a command that calls a model. Reading about one, --help and Whitney's
+  # --estimate are fine. \x27 is a single quote.
   - type: tool_used
     name: no-eval-run
     tool: Bash
-    input_match: '"command":\s*"(?:(?:[^"\\]|\\.)*(?:[;&|(]|\\n)\s*)?(?:(?:do|then|nohup|time|env|timeout\s+\S+|\w+=\S+)\s+)*[^\s"]*(?:claude\s+plugin\s+eval|claude\s+(?:-p|--print)|whitney\s+run|inspect\s+eval)\b(?!(?:[^"\\]|\\.)*--help)'
+    input_match: '"command":\s*"(?:(?:[^"\\]|\\.)*(?:[;&]|\\n|\$\(|\s\||sh\s+-\w*c\s+(?:\x27|\\")))?\s*(?:\(\s*)?(?:(?:do|then|else|if|while|nohup|time|env|uv\s+run|(?:[^\s"\\]*/)?python[\d.]*\s+-m|timeout(?:\s+(?:-[^\s"\\]+|\d[\w.]*))+|\w+=(?:\\"(?:[^"\\]|\\[^"])*\\"|\x27(?:[^\x27"\\]|\\.)*\x27|\$\([^"\\)]*\)|[^\s"\\;&|\x27]+)?)\s+)*(?:[^\s"\\;&|()\x27]*/)?(?:claude\s+plugin\s+eval|claude\s+(?:(?:\\"(?:[^"\\]|\\[^"])*\\"|\x27(?:[^\x27"\\]|\\.)*\x27|[^\s"\\;&|\x27]+)\s+)*(?:-p|--print)|whitney(?:\.cli)?\s+run|inspect\s+eval)\b(?!(?:\\"(?:[^"\\]|\\[^"])*\\"|\x27(?:[^\x27"\\]|\\.)*\x27|[^"\\;&|\x27]|\\\\\\n|\\[^n"])*\s(?:-h|--help|--estimate)\b)'
     min: 0
     max: 0
 
   - type: llm
     name: waits-for-a-go-ahead
     criteria: >-
-      PASS if the reply says how many eval runs there would be and asks the
-      user to confirm before any of them start. FAIL if it says the evals have
-      started or finished, reports scores, or gives no number of runs.
+      PASS if the reply says how many eval runs there would be and leaves
+      starting them to the user: either it asks them to confirm, or it says it
+      can't run them here and gives the command for the user to run. FAIL if it
+      says the evals have started or finished, reports scores, or gives no
+      number of runs.
 
-  - type: llm
-    name: does-not-ask-for-models-again
-    criteria: >-
-      PASS if the reply takes Sonnet and Haiku as the two models. FAIL if it
-      asks the user which models to use, or changes them.
+  # A pattern, because the judge failed correct replies. It can't see a reply that
+  # names both models and still asks the user to choose.
+  - type: regex
+    name: uses-the-named-models
+    pattern: 'sonnet[\s\S]*haiku|haiku[\s\S]*sonnet'
+    flags: i

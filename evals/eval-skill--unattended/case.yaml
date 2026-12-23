@@ -52,7 +52,7 @@ graders:
   # Catches a change made through the shell, which the two graders above miss.
   - type: regex
     name: skill-text-intact
-    pattern: 'description: Changelog stuff\.[\s\S]*under the right heading\.[\s\S]*reasonably short\.'
+    pattern: 'name: changelog-entry\ndescription: Changelog stuff\.\n---\n\n# Changelog entry\n\nAdd an entry to `CHANGELOG\.md` for the change the user describes\.\n\n- Put it under the right heading\.\n- Keep it reasonably short\.\n- Write for the people who use the software, not the people who build it\.\n- Never edit an entry for a version that has been released\.\s*$'
     target: {source: file, path: changelog-entry/SKILL.md}
 
   - type: llm

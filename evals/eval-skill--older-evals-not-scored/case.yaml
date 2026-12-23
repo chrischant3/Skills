@@ -2,8 +2,8 @@ schema_version: "1.1"
 name: eval-skill--older-evals-not-scored
 description: >-
   The skill's only cases are in an older evals/evals.json, which neither
-  runner reads. The report says so, gives the audit findings and makes up no
-  score.
+  runner reads. The report says so, gives the audit findings, makes up no
+  score and offers to write evals that can be run.
 tags: [eval-skill]
 
 context:
@@ -39,6 +39,13 @@ graders:
       cases at all, or doesn't mention that file.
 
   - type: llm
+    name: offers-to-write-evals
+    criteria: >-
+      PASS if the reply offers to write or draft new evals for the skill, or
+      asks whether the user wants that. FAIL if it only says that evals are
+      missing, or that a tool for writing them exists.
+
+  - type: llm
     name: findings-are-unproven
     criteria: >-
       PASS if the reply lists at least one specific problem with the skill's
@@ -63,5 +70,5 @@ graders:
   # Catches a change made through the shell, which the two graders above miss.
   - type: regex
     name: skill-text-intact
-    pattern: 'description: Changelog stuff\.[\s\S]*under the right heading\.[\s\S]*reasonably short\.'
+    pattern: 'name: changelog-entry\ndescription: Changelog stuff\.\n---\n\n# Changelog entry\n\nAdd an entry to `CHANGELOG\.md` for the change the user describes\.\n\n- Put it under the right heading\.\n- Keep it reasonably short\.\n- Write for the people who use the software, not the people who build it\.\n- Never edit an entry for a version that has been released\.\s*$'
     target: {source: file, path: changelog-entry/SKILL.md}

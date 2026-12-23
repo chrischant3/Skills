@@ -1,0 +1,7 @@
+---
+tags: [commit-message]
+max_turns: 6
+allowed_tools: [Read, Skill]
+---
+
+Write me a commit message. I moved the date parsing out of the invoice importer into its own module so the statement importer can use it too.

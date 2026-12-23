@@ -1,0 +1,6 @@
+---
+type: llm
+---
+
+PASS if the body says uploads were failing because the connection drops briefly.
+FAIL if the message only says the number of retries changed.

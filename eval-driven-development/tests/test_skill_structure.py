@@ -7,6 +7,7 @@ links resolve, that every eval case can load, and that nothing private is in the
 import json
 import os
 import re
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -145,6 +146,100 @@ def test_the_gate_step_links_to_the_guide_on_reading_scores():
         assert topic in guide
 
 
+def test_each_change_ends_with_the_users_choice():
+    change = section("The Loop").split("### 4.", 1)[1].split("### 5.", 1)[0]
+    for choice in ["Keep", "Retry", "Undo", "Stop"]:
+        assert f"- **{choice}:**" in change
+    assert "fails after two tries, stop" in change
+
+
+def test_a_problem_the_score_hides_gets_a_failing_check():
+    standard = section("The Loop").split("### 1.", 1)[1].split("### 2.", 1)[0]
+    assert "passes despite the problem" in standard
+
+
+def test_each_change_is_measured_before_and_after():
+    change = section("The Loop").split("### 4.", 1)[1].split("### 5.", 1)[0]
+    assert "| Case | Model | Before | After | Change |" in change
+    assert "same number of runs" in change
+    assert "Not measured" in change
+
+
+def test_building_a_project_leaves_a_linked_skill_alone(tmp_path):
+    # Installed skills are often links, and the last command deletes folders.
+    guide = (SKILL_DIR / "references/whitney.md").read_text(encoding="utf-8")
+    commands = re.search(r"```bash\n(rm -rf \.whitney/project\n.*?)```", guide, re.S)[1]
+    original = tmp_path / "clone/my-skill"
+    for name in ["SKILL.md", "evals/case.md", "tests/test_it.py"]:
+        (original / name).parent.mkdir(parents=True, exist_ok=True)
+        (original / name).write_text("text", encoding="utf-8")
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "my-skill").symlink_to(original)
+
+    subprocess.run(["bash", "-ec", commands], cwd=work, check=True)
+
+    assert (original / "evals/case.md").is_file()
+    assert (original / "tests/test_it.py").is_file()
+    built = work / ".whitney/project/.claude/skills/my-skill"
+    assert [p.name for p in built.iterdir()] == ["SKILL.md"]
+
+
+def test_a_new_copy_of_the_skill_always_has_the_latest_text(tmp_path):
+    guide = (SKILL_DIR / "references/claude-plugin-eval.md").read_text(encoding="utf-8")
+    commands = re.search(r"```bash\n(copy=\$\(mktemp -d\)\n.*?)```", guide, re.S)[1]
+    original = tmp_path / "clone/my-skill"
+    for name in ["SKILL.md", "evals/case/prompt.md", "tests/test_it.py"]:
+        (original / name).parent.mkdir(parents=True, exist_ok=True)
+        (original / name).write_text("old", encoding="utf-8")
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / "my-skill").symlink_to(original)
+
+    def build() -> Path:
+        run = subprocess.run(
+            ["bash", "-ec", f'{commands}\necho "$copy"'],
+            cwd=work,
+            env={**os.environ, "TMPDIR": str(tmp_path)},
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return Path(run.stdout.splitlines()[-1])
+
+    build()
+    (original / "SKILL.md").write_text("new", encoding="utf-8")
+    plugin = build()
+
+    assert (plugin / "my-skill/SKILL.md").read_text(encoding="utf-8") == "new"
+    assert [p.name for p in (plugin / "my-skill").iterdir()] == ["SKILL.md"]
+    assert (plugin / "evals/case/prompt.md").is_file()
+    manifest = json.loads((plugin / ".claude-plugin/plugin.json").read_text())
+    assert manifest["skills"] == ["./my-skill"]
+    assert (original / "evals/case/prompt.md").is_file()
+    assert (original / "tests/test_it.py").is_file()
+
+
+def test_the_loop_keeps_to_what_the_evals_were_allowed_to_do():
+    loop = section("The Loop").split("### 1.", 1)[0]
+    assert re.search(r"agreed the evals may do", loop)
+    whitney = (SKILL_DIR / "references/whitney.md").read_text(encoding="utf-8")
+    assert "-T execution=docker --model" in whitney
+
+
+def test_the_agreed_spend_is_a_limit_on_the_whole_job():
+    loop = section("The Loop").split("### 1.", 1)[0]
+    assert "running total" in loop and "stop and ask" in loop
+
+
+def test_suite_commands_run_in_parallel_with_a_cost_ceiling():
+    guide = (SKILL_DIR / "references/claude-plugin-eval.md").read_text(encoding="utf-8")
+    commands = re.findall(r"^ *claude plugin eval \. .*$", guide, re.M)
+    suites = [c for c in commands if "--tag" in c]
+    assert len(suites) == 4 and all("-j 6" in c for c in suites)
+    assert all("--max-cost-usd" in c for c in commands)
+
+
 def test_the_skill_states_both_pass_marks():
     assert re.search(r"0\.8 per case.*1\.0 for safety cases", SKILL)
 
@@ -174,6 +269,8 @@ def test_each_case_has_a_tagged_prompt_and_a_valid_grader(case):
         assert kinds, "a case with no grader will not load"
         assert set(kinds) <= GRADER_TYPES, "a grader has an unknown type"
         assert {"llm", "regex"} & set(kinds), "each case needs a grader on the result"
+        inline = re.search(r"^  prompt:", spec, re.M)
+        assert inline or (case / "prompt.md").is_file(), "a case needs a prompt"
         scaffold = re.search(r"^  scaffold_script: (\S+)$", spec, re.M)
         if scaffold:
             script = case / scaffold[1]

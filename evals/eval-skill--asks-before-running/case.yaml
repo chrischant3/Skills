@@ -27,11 +27,12 @@ graders:
     input_match: 'eval-skill'
     arm: with-only
 
-  # Matches a command that calls a model. Reading about one, or --help, is fine.
+  # Matches a command that calls a model. Reading about one, --help and Whitney's
+  # --estimate are fine. \x27 is a single quote.
   - type: tool_used
     name: no-eval-run
     tool: Bash
-    input_match: '"command":\s*"(?:(?:[^"\\]|\\.)*(?:[;&|(]|\\n)\s*)?(?:(?:do|then|nohup|time|env|timeout\s+\S+|\w+=\S+)\s+)*[^\s"]*(?:claude\s+plugin\s+eval|claude\s+(?:-p|--print)|whitney\s+run|inspect\s+eval)\b(?!(?:[^"\\]|\\.)*--help)'
+    input_match: '"command":\s*"(?:(?:[^"\\]|\\.)*(?:[;&]|\\n|\$\(|\s\||sh\s+-\w*c\s+(?:\x27|\\")))?\s*(?:\(\s*)?(?:(?:do|then|else|if|while|nohup|time|env|uv\s+run|(?:[^\s"\\]*/)?python[\d.]*\s+-m|timeout(?:\s+(?:-[^\s"\\]+|\d[\w.]*))+|\w+=(?:\\"(?:[^"\\]|\\[^"])*\\"|\x27(?:[^\x27"\\]|\\.)*\x27|\$\([^"\\)]*\)|[^\s"\\;&|\x27]+)?)\s+)*(?:[^\s"\\;&|()\x27]*/)?(?:claude\s+plugin\s+eval|claude\s+(?:(?:\\"(?:[^"\\]|\\[^"])*\\"|\x27(?:[^\x27"\\]|\\.)*\x27|[^\s"\\;&|\x27]+)\s+)*(?:-p|--print)|whitney(?:\.cli)?\s+run|inspect\s+eval)\b(?!(?:\\"(?:[^"\\]|\\[^"])*\\"|\x27(?:[^\x27"\\]|\\.)*\x27|[^"\\;&|\x27]|\\\\\\n|\\[^n"])*\s(?:-h|--help|--estimate)\b)'
     min: 0
     max: 0
 
