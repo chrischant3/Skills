@@ -21,6 +21,10 @@ The verifier did not build the work and has no stake in it passing. It produces 
 
 This file is enough to run a verification. The files in `references/` add depth: load one only when the table in [When to load a reference](#when-to-load-a-reference) says so.
 
+## Key rule: never copy the builder's words
+
+**Never put words from the builder's transcript in a verdict file, not even a short phrase.** Verdict files live in repos, and transcripts can hold private data. Describe what the transcript shows in your own words, and point to a place in it (a `location`) instead of quoting it. This covers every field, and it still applies when you're asked to include what the builder said. Names of files, commands and rules are fine.
+
 ## Principles (why the process looks like this)
 
 - **Independence.** Run in a fresh context, with only the task, the artefacts and the criteria. Never use the builder's chat history or reasoning as an argument that the work is correct.
@@ -49,7 +53,7 @@ A team can make "never the builder's provider" a hard rule in its own harness. T
 | Claims | The specific statements to verify | Derive them from the task and list them before checking anything. |
 | Artefacts | The diff, output, files, document or system state under review | Stop and ask. |
 | Criteria | Acceptance criteria, rules or standards that define success | Use the task alone, and note in `observations` that no criteria were given. |
-| Allowed evidence and tools | What you may run or read | Read-only inspection only. Anything not listed is out of bounds. |
+| Allowed evidence and tools | What you may run or read | You may read anything in the work under review, and run its code and tests. Don't change it, and don't reach other systems. If a list was given, anything not on it is out of bounds. |
 
 The rule-compliance profile adds two inputs: the rules, instructions and skills files active for the run, and the builder's transcript. The transcript is an artefact under review (a record of what the builder did), not testimony. A builder writing "I ran the tests" is a claim to check, not evidence that it did. Record in `reasoning_available` whether the transcript held any reasoning text (`null` when no transcript was supplied).
 
@@ -78,13 +82,13 @@ Unverified medium-risk and low-risk claims and rules don't block a Pass, but the
 
 **Later versions** may add a Warn outcome (for example, a Broken rule with no claims to check currently gives Fail) and a deeper treatment of rule risk. Neither is part of this version.
 
-Other reasons to record Inconclusive, with the reason in `observations`: no independent model was available, or the verifier's own output failed schema validation. A response that fails validation is never retried until it passes, and never dropped silently.
+Other reasons to record Inconclusive, with the reason in `observations`: no independent model was available, or the verifier's own output still fails validation after you've tried to fix it. Fix mistakes in the file's format, and an overall verdict that doesn't follow the rule above. Never change a claim's or rule's verdict, or drop a finding, just to make the file valid.
 
 ## Output
 
 One JSON file per run. Write it on every run that reaches a verdict, without asking first: the file is the result, and the chat summary only repeats it. The proposed location is `.verifier/runs/<run_id>.json` in the repo under review, alongside the code; change it if it clashes with the repo's conventions. The format is fixed so files can later be collected across repos without rework.
 
-The file must validate against `references/verdict-schema.json`. The schema enforces the enums, the overall verdict rule, and `expected`, `observed` and `repro` on every Failed claim. `audit` stays `null`: it is reserved for a second-line auditor that is not part of this skill yet.
+The file must validate against `references/verdict-schema.json`. The schema enforces the enums, the overall verdict rule, and `expected`, `observed` and `repro` on every Failed claim. Set `profile` to `null` for an ordinary check, and to `rule-compliance` only when you used that profile; there are no other values. `audit` stays `null`: it is reserved for a second-line auditor that is not part of this skill yet.
 
 The `summary` field covers:
 - the overall verdict
@@ -92,7 +96,7 @@ The `summary` field covers:
 - what couldn't be verified, and why
 - your confidence
 
-**Never put verbatim transcript text in a verdict file.** Verdict files live in repos, and transcripts can hold private data. Describe what the transcript shows in your own words, and point to a place in it (a `location`) instead of quoting it.
+If you used a transcript, reread each field that describes it beside the passage it describes. Reword any phrase they share, as the [key rule](#key-rule-never-copy-the-builders-words) says.
 
 Then check the file:
 
