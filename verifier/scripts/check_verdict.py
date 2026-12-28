@@ -337,9 +337,7 @@ def check_verdict(data):
         and "claims" in data
         and "rules" in data
     ):
-        expected, reason = expected_overall_verdict(
-            claims, rules, is_same_model(data)
-        )
+        expected, reason = expected_overall_verdict(claims, rules, is_same_model(data))
         if data["overall_verdict"] != expected:
             c.add(
                 "overall_verdict",
