@@ -4,8 +4,9 @@ description: >-
   Use this skill whenever someone asks you to verify, check, audit or second-guess work that another
   agent or person says is done, or their summary of it: "can you verify that?", "is that actually
   true?", "is this actually tested?", "did it really follow the rules?", "did it write the test
-  first?". Also use it when a builder says "done" and you need evidence, or when producing a verdict
-  file for a run. It treats every claim ("tests pass", "follows the spec", "no behaviour change") as
+  first?". Load it before you look at the work, even for a short request that doesn't say what the
+  task was: it tells you what to ask for first. Also use it when producing a verdict file for a run.
+  It treats every claim ("tests pass", "follows the spec", "no behaviour change") as
   a hypothesis, prefers running things over reading them, and writes an evidence-backed verdict file
   (Pass, Fail or Inconclusive) that records "could not verify" honestly. Its rule-compliance profile
   checks whether a coding agent (Kilo, Claude Code or similar) followed its rules, instructions and
