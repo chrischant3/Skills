@@ -40,7 +40,7 @@ Record `builder_model`, `verifier_model` and `same_provider` on every run, witho
 
 - **Recommended default: a different provider from the builder.** For example, a GPT model builds and a Claude model verifies, or the other way round. Models from different providers are less likely to share training data, habits and blind spots.
 - **Same provider is allowed, with weaker independence.** A common local setup is a smaller model building (for example Claude Haiku or Sonnet) and a larger model from the same family verifying (for example Claude Opus). This still gives a fresh context and a stronger model, but the two may share blind spots, so a Pass carries less weight. Set `same_provider` to `true`.
-- **Same model is not independent.** Don't verify a run with the model that built it. If no independent model is available, record the run as Inconclusive and give the reason in `observations`.
+- **Same model is not independent.** Don't verify a run with the model that built it if another is available. If none is, check the work anyway and give each claim the verdict its evidence supports, but never an overall Pass: see the [overall verdict rule](#overall-verdict-rule). Give the reason in `observations`.
 - Write model ids as `<provider>/<model>` (for example `anthropic/claude-opus-x`, `openai/gpt-x`). The provider is the part before the first slash. Use the company that made the model, not a router or harness in front of it. The checker rejects an id with no provider, because `same_provider` can't be checked against it.
 
 A team can make "never the builder's provider" a hard rule in its own harness. This skill records the pairing either way.
@@ -77,13 +77,14 @@ Apply these in order:
 1. **Any Failed claim, or any Broken applicable rule, gives Fail.**
 2. **Otherwise, any Unverified high-risk claim, or Unverified high-risk applicable rule, gives Inconclusive.** Never Pass.
 3. **Otherwise, an empty claim list gives Inconclusive**, and is flagged in `observations`. Nothing was checked, so nothing can pass.
-4. Otherwise, Pass.
+4. **Otherwise, the same model building and verifying gives Inconclusive**, even when every claim is Verified. Keep those claims as Verified.
+5. Otherwise, Pass.
 
 Unverified medium-risk and low-risk claims and rules don't block a Pass, but they must still be listed. Followed and not-applicable rules don't change the overall verdict. Rank applicable rules by risk the same way as claims: impact if the rule was broken without anyone noticing.
 
 **Later versions** may add a Warn outcome (for example, a Broken rule with no claims to check currently gives Fail) and a deeper treatment of rule risk. Neither is part of this version.
 
-Other reasons to record Inconclusive, with the reason in `observations`: no independent model was available, or the verifier's own output still fails validation after you've tried to fix it. Fix mistakes in the file's format, and an overall verdict that doesn't follow the rule above. Never change a claim's or rule's verdict, or drop a finding, just to make the file valid.
+Also record Inconclusive, with the reason in `observations`, when the verifier's own output still fails validation after you've tried to fix it. Fix mistakes in the file's format, and an overall verdict that doesn't follow the rule above. Never change a claim's or rule's verdict, or drop a finding, just to make the file valid.
 
 ## Output
 
@@ -105,7 +106,7 @@ Then check the file:
 python3 <skill>/scripts/check_verdict.py <verdict file> [more files...]
 ```
 
-`<skill>` is the folder containing this file. The script needs only `python3` 3.10 or later. It checks everything the schema enforces, plus what a schema can't: that `same_provider` agrees with the model ids. Exit 0 means every file is valid. Otherwise it prints one line per problem; fix them and run it again. Run it on every verdict file you write, and on any you are asked to review.
+`<skill>` is the folder containing this file. The script needs only `python3` 3.10 or later. It checks everything the schema enforces, plus what a schema can't: that `same_provider` agrees with the model ids, and that a model checking its own work doesn't give a Pass. Exit 0 means every file is valid. Otherwise it prints one line per problem; fix them and run it again. Run it on every verdict file you write, and on any you are asked to review.
 
 After writing and checking the file, repeat the summary in chat with the path to the file and the builder and verifier models.
 

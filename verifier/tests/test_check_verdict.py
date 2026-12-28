@@ -418,6 +418,38 @@ def test_overall_verdict_rule(tmp_path, claims, rules, verdict):
             assert verdict in output
 
 
+# The same model building and verifying is not independent, so it can't give a Pass
+
+
+@pytest.mark.parametrize(
+    "claims, verdict",
+    [
+        ([verified_claim()], "Inconclusive"),
+        ([failed_claim()], "Fail"),
+        ([], "Inconclusive"),
+    ],
+)
+@pytest.mark.parametrize("builder", ["openai/gpt-x", "OpenAI/GPT-x"])
+def test_same_model_is_never_a_pass(tmp_path, builder, claims, verdict):
+    for candidate in ("Pass", "Fail", "Inconclusive"):
+        code, output = check(
+            tmp_path,
+            valid_verdict(
+                builder_model=builder,
+                verifier_model="openai/gpt-x",
+                same_provider=True,
+                claims=copy.deepcopy(claims),
+                overall_verdict=candidate,
+            ),
+        )
+        if candidate == verdict:
+            assert code == 0, output
+        else:
+            assert code != 0, f"{candidate} accepted, expected {verdict}"
+            assert "overall_verdict" in output
+            assert verdict in output
+
+
 # Provider cross-check
 
 
