@@ -42,7 +42,7 @@ Find the skill, then its evals: in its folder, in the `evals/` or `whitney-evals
 
 | Choice | Good for | Limits |
 |---|---|---|
-| Whitney | What the agent did: commits, files, commands, whether the skill loaded. Claude Code or Kilo, and models from any provider | Can't judge the quality of what a skill writes. Estimates and reports cost, but 0.3.0 and earlier have no cost cap |
+| Whitney | What the agent did: commits, files, commands, whether the skill loaded. Claude Code or Kilo, and models from any provider | Can't judge the quality of what a skill writes. Estimates and reports cost, but has no cost cap before 0.4.0 |
 | `claude plugin eval`, if the skill has cases for it | The quality of what a skill writes, with a model as judge. Has a cost cap | Claude models only |
 | Both, if the skill has cases for `claude plugin eval` | Reported separately, never blended | The cost of each |
 
@@ -58,7 +58,7 @@ Otherwise give the user the plan and ask for what's missing, all in one message:
 - **The number of runs, for full and for quick.** For `claude plugin eval`: cases × runs × 2 (with and without) × models. For Whitney, use the formula under "Cost" in its reference.
 - **The expected time.** Work it out from an earlier result for the same evals if there is one. Otherwise, for `claude plugin eval`, allow 15 to 35 seconds a run, divided by the number running at once, and call it rough. For Whitney, say you don't know yet.
 - **The estimated cost, for full and for quick, for each model.** For Whitney, run the command with `--estimate`, as "Cost" in its reference describes. For `claude plugin eval`, multiply the runs by the cost per run in an earlier result, or say there is nothing to go by. Say what the estimate rests on.
-- **The cost cap.** Suggest one for each model, above the estimate: runs already going when it is reached still finish. Whitney has one only if `whitney run --help` lists `--max-cost-usd`, which 0.3.0 and earlier don't. If it has none, say so.
+- **The cost cap.** Suggest one for each model, above the estimate: runs already going when it is reached still finish. Whitney has one from 0.4.0: check that `whitney run --help` lists `--max-cost-usd`. If this copy doesn't, say so.
 - **What the evals may do on this machine.** Ask whether the user agrees to it. `claude plugin eval` loads the whole plugin and runs its hooks as the user, outside the sandbox. Scaffold scripts run as the user too. Name the scripts, and any tools the cases need beyond reading. With Whitney, the agent's commands run on this machine with the network open, and can read the key it uses. `--execution docker` isolates them, within the limits in its reference. If someone else wrote the skill, recommend Docker, or the audit alone.
 
 Then wait for a go-ahead. If you couldn't give the estimated cost until they chose the tool, models or harness, give it now and ask again before you run anything.
@@ -81,7 +81,7 @@ Leave out `--json`, which hides the progress lines; the scores are also in `aggr
 
 - **Find Whitney.** Follow the `write-evals` link in the skills folder (such as `~/.claude/skills/`) to the Whitney checkout it points into. If there is no link, ask for the path. If there is no checkout, do the audit only and say why.
 - **Give it a project path.** Whitney needs a project with the skill at `.claude/skills/<name>/`. If the skill isn't in one, build a project in a temporary folder, as "What it needs" in the reference describes.
-- Run `whitney validate` first, which is free. Then add `--execution docker` to each run if the user agreed to Docker. If this copy has `--max-cost-usd`, add it with the cap the user agreed for that model, after checking its limits under "Cost" in the reference. Leave the number running at once at Whitney's default, and put `--results-dir` and `--log-dir` outside the skill. Keep the logs: the next estimate comes from them.
+- Run `whitney validate` first, which is free. Then add `--execution docker` to each run if the user agreed to Docker. If this copy has `--max-cost-usd`, add it with the cap the user agreed for that model, after checking its limits under "Cost" in the reference. Leave the number running at once at Whitney's default, because `--max-samples auto` with a cap shows no progress until the report. Put `--results-dir` and `--log-dir` outside the skill. Keep the logs: the next estimate comes from them.
 
 **Keep results and logs out of git,** whichever tool you use: they hold full transcripts. Put them outside the repository, or in a folder it ignores.
 

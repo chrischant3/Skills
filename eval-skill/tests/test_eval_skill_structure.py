@@ -77,10 +77,13 @@ def test_the_run_uses_what_the_user_agreed():
 def test_whitney_gets_the_agreed_cap_when_it_can_take_one():
     assert "Whitney has none" not in SKILL
     plan = SKILL.split("### 1.", 1)[1].split("### 2.", 1)[0]
-    assert re.search(r"Whitney.*`whitney run --help` lists `--max-cost-usd`", plan)
+    # Copies older than 0.4.0 have no cap, so it checks the user's own.
+    assert re.search(r"Whitney.*0\.4\.0.*`whitney run --help`.*`--max-cost-usd`", plan)
     whitney = SKILL.split("### 2.", 1)[1].split("### 3.", 1)[0]
     whitney = whitney.split("\n**Whitney:**", 1)[1]
     assert re.search(r"`--max-cost-usd`.*the cap the user agreed", whitney)
+    # `--max-samples auto` with a cap shows no progress, which the skill promises.
+    assert re.search(r"default.*`--max-samples auto`.*no progress", whitney)
 
 
 def test_an_unattended_run_stays_in_docker_unless_told_otherwise():

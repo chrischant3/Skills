@@ -48,7 +48,7 @@ Users: people who maintain skills and want evidence of how well one works.
 11. **Reports are saved outside the skill's folder,** because Whitney copies that whole folder into each run.
 
 12. **The user agrees to what the evals may do on their machine.** `claude plugin eval` runs a plugin's hooks and scaffold scripts as the user, and Whitney's agents run commands with the network open unless Docker is used. So the plan says so, and the flags that allow it are used only if the user agreed. Naming models for an unattended run isn't that agreement, so there Whitney runs in Docker unless the request allows local runs. The agreement is handed on with the improvements. (Added on 2026-12-23, after a security review.)
-13. **Cost is estimated before the runs and reported after them,** for each model, whichever tool runs them. What the user agrees to spend is a limit on the whole job, not on each run. Say what an estimate rests on, and say when there is nothing to base one on. Whitney's figures come from `whitney run --estimate` and its report's Cost section ([Whitney #95](https://github.com/chrischant3/Whitney/issues/95)). Versions after 0.3.0 can also cap a run, with `--max-cost-usd`, so the agreed cap is passed on when the user's copy has it.
+13. **Cost is estimated before the runs and reported after them,** for each model, whichever tool runs them. What the user agrees to spend is a limit on the whole job, not on each run. Say what an estimate rests on, and say when there is nothing to base one on. Whitney's figures come from `whitney run --estimate` and its report's Cost section ([Whitney #95](https://github.com/chrischant3/Whitney/issues/95)). From 0.4.0 it can also cap a run, with `--max-cost-usd`, so the agreed cap is passed on when the user's copy has it.
 
 ## Speed
 
@@ -59,7 +59,7 @@ From 34 saved `claude plugin eval` results, 2026-11-11 and 2026-11-12. Haiku the
 | `eval-driven-development`, 12 cases | about 35 min | 6 min, 6 at once |
 | `rules-audit`, 11 cases | about 74 min | 19 min, 4 at once |
 
-- Run cases in parallel: `-j 6` for `claude plugin eval`. Whitney's default is 2 at once; test a higher number before recommending one.
+- Run cases in parallel: `-j 6` for `claude plugin eval`. Whitney's default is 2 at once, and eval-skill keeps it. From 0.4.0 `--max-samples auto` makes up to 8, but it doesn't run in Docker, and with a cost cap it shows no progress until the report.
 - Run the audit while the evals run.
 - Reuse the "without the skill" scores while the cases, the model and the Claude Code version are unchanged.
 - While improving, use one case, one run and one model for each check.

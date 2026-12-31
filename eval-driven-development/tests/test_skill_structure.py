@@ -100,32 +100,117 @@ def test_the_whitney_reference_gives_its_commands_and_its_gaps():
         "--junit",
     ]:
         assert command in guide
-    for gap in ["model judge", "cost ceiling", "One eval file per skill"]:
-        assert gap in guide
+    gaps = guide.split("\n## What Whitney doesn't do\n", 1)[1]
+    for gap in ["model judge", "One eval file per skill"]:
+        assert gap in gaps
+    # Whitney 0.4.0 has a cost cap, so it isn't a gap any more.
+    assert not re.search(r"^\|.*(cost ceiling|--max-cost-usd)", gaps, re.M | re.I)
 
 
 def test_the_whitney_reference_matches_what_whitney_accepts():
     guide = (SKILL_DIR / "references/whitney.md").read_text(encoding="utf-8")
-    # Not on Whitney's main yet, so a link to it is dead.
-    assert "blob/main/docs/evaluating-skills.md" not in guide
+    assert "blob/main/docs/evaluating-skills.md" in guide
     # `whitney validate` rejects permission_held in a skill's eval file.
     assert not re.search(r"^\|.*`permission_held`", guide, re.M)
     # A missing Kilo login and too few conclusive runs also exit 1.
     failed = re.search(r"^\| 1 \|.*$", guide, re.M)[0]
     assert "conclusive" in failed and "login" in failed
+    # A failed login makes runs inconclusive. The report's list of errored runs leaves them out.
+    assert "errored runs" not in failed
 
 
-def test_the_whitney_reference_says_which_versions_can_cap_the_cost():
+def test_the_whitney_reference_explains_exit_codes_that_mislead():
+    result = whitney_section("Reading the result")
+    # Nothing checks a key on `kilo` first, so a wrong one looks like the agent's doing.
+    unreached = re.search(r"^\*\*If every run is inconclusive.*$", result, re.M)[0]
+    assert "key" in unreached and "login" in unreached
+    # Exit 2 can follow paid runs, but a bad --junit path stops it before any run.
+    after_runs = re.search(r"^\*\*Exit code 2 can also follow.*$", result, re.M)[0]
+    assert re.search(r"`couldn't write the report`.*don't run them again", after_runs)
+    assert re.search(r"`--junit <file> can't be written`.*nothing ran", after_runs)
+
+
+def test_every_whitney_run_command_has_a_cap_and_its_own_log_folder():
+    loop = whitney_section("Commands for each step of the loop")
+    commands = re.findall(r"```bash\n(whitney run .*?)```", loop, re.S)
+    assert len(commands) == 3
+    assert all("--max-cost-usd <cap>" in c for c in commands)
+    # `whitney report` adds up every log in a folder, so runs can't share one.
+    gates = [c for c in commands if "--epochs 3" in c]
+    assert len(gates) == 2
+    assert all(re.search(r"--log-dir logs/\S+/<run>", c) for c in gates)
+
+
+def whitney_section(heading):
     guide = (SKILL_DIR / "references/whitney.md").read_text(encoding="utf-8")
-    assert "There is no ceiling" not in guide
-    cost = guide.split("\n## Cost\n", 1)[1].split("\n## ", 1)[0]
-    # The cap is newer than 0.3.0, so the page says how to tell if a copy has it.
-    assert "`--max-cost-usd" in cost and "0.3.0 and earlier" in cost
-    assert "`whitney run --help`" in cost
+    return guide.split(f"\n## {heading}\n", 1)[1].split("\n## ", 1)[0]
+
+
+def test_the_whitney_reference_says_which_version_can_cap_the_cost():
+    cost = whitney_section("Cost")
+    # Older copies don't have the cap, so the page says how to tell.
+    cap = re.search(r"^.*`--max-cost-usd <dollars>`.*$", cost, re.M)[0]
+    assert "0.4.0" in cap and "`whitney run --help`" in cap
     # It isn't a hard limit: runs in progress finish.
     assert re.search(r"total can go over", cost)
     # A model with no price stops a capped run early, however little was spent.
     assert re.search(r"none of the first 3 runs to finish recorded one", cost)
+
+
+def test_the_whitney_reference_says_which_version_it_describes_and_how_to_upgrade():
+    needs = whitney_section("What it needs")
+    assert re.search(r"This page describes Whitney 0\.4\.0", needs)
+    assert "blob/main/docs/upgrading-to-0.4.0.md" in needs
+    # 0.4.0 refuses some setups that 0.3.0 ran, and corrects some checks.
+    assert re.search(r"Upgrading.*`whitney validate`.*`--target`.*[Rr]un again", needs)
+
+
+def test_the_whitney_reference_says_how_to_use_a_claude_subscription():
+    needs = whitney_section("What it needs")
+    row = re.search(r"^ *\| `claude-code` \|.*subscription.*$", needs, re.M)[0]
+    assert "local" in row and "--api-key-env CLAUDE_CODE_OAUTH_TOKEN" in row
+
+
+def test_the_whitney_reference_warns_that_a_new_kilo_login_does_not_work():
+    needs = whitney_section("What it needs")
+    assert re.search(r"Kilo 7\.10\.0.*login.*inconclusive", needs)
+    # The gate command for another provider has to work on that Kilo too.
+    loop = whitney_section("Commands for each step of the loop")
+    kilo = re.search(r"whitney run --target kilo.*?```", loop, re.S)[0]
+    assert "--api-key-env" in kilo and "--model kilo/" not in kilo
+
+
+def test_the_whitney_reference_says_what_a_small_trial_leaves_out():
+    loop = whitney_section("Commands for each step of the loop")
+    # With --limit 1, the one positive prompt runs in the control, not with the skill.
+    assert "gets only the first of them" not in loop
+    assert re.search(r"no trigger prompt with the skill in place", loop)
+
+
+def test_the_whitney_reference_says_when_inspect_needs_no_model_in_docker():
+    loop = whitney_section("Commands for each step of the loop")
+    # Inspect doesn't know a provider set up in Kilo, and stops if --model names one.
+    assert re.search(r"-T execution=docker.*[Ll]eave out `--model`.*kilo\.jsonc", loop)
+
+
+def test_the_whitney_reference_gives_the_limits_of_running_more_at_once():
+    cost = whitney_section("Cost")
+    faster = re.search(r"^.*`--max-samples auto`.*$", cost, re.M)[0]
+    assert "default" in faster and "2 to 8" in faster
+    assert "Docker" in faster
+    assert re.search(r"no progress until the report", faster)
+
+
+def test_the_whitney_reference_gives_docker_modes_limits():
+    docker = re.search(
+        r"^.*Docker mode needs.*$", whitney_section("What Whitney doesn't do"), re.M
+    )[0]
+    # Since 0.4.0 it does.
+    assert "doesn't use `--api-key-env`" not in docker
+    for limit in ["whitney[gateway] @", "subscription", "no network", "2 GB"]:
+        assert limit in docker
+    # Kilo 7.10.0 breaks a Gateway login, but Docker mode can use a Gateway key.
+    assert "`KILO_API_KEY`" in docker
 
 
 def test_the_numbered_steps_name_no_runner():
