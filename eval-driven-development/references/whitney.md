@@ -15,7 +15,7 @@ Choose Whitney when you need either of these:
 - **Models from other providers.** The `kilo` target reaches any model the Kilo Gateway serves, such as `kilo/openai/...`, or a provider whose API key you name. `claude plugin eval` runs Claude models only.
 - **Evidence from what the agent did, not what it said.** Whitney's checks read commits, files, tool calls and refusals. A skill whose rules are about actions (never commit a secret, write this file, run the tests before pushing) is checked on the action itself.
 
-Stay with [`claude plugin eval`](claude-plugin-eval.md) when the skill's output is advice or a report whose quality needs a model judge, or when you need a cost ceiling. Whitney has neither ([What Whitney doesn't do](#what-whitney-doesnt-do)). When `eval-skill` sent you here, its rule for recommending a tool applies instead.
+Stay with [`claude plugin eval`](claude-plugin-eval.md) when the skill's output is advice or a report whose quality needs a model judge. Whitney has none ([What Whitney doesn't do](#what-whitney-doesnt-do)). If you need a cost ceiling, check that your copy of Whitney has one ([Cost](#cost)). When `eval-skill` sent you here, its rule for recommending a tool applies instead.
 
 A skill can use both. Keep each runner's cases and results apart.
 
@@ -32,7 +32,7 @@ A skill can use both. Keep each runner's cases and results apart.
 
 ## What it needs
 
-- **Python 3.11 or later, and Whitney.** The latest release, `v0.2.0`, can't run a skill on `claude-code` and has no `--junit`. Until 0.3.0 is tagged, install from a clone of `main` (`pip install -e ".[dev]"` in the clone), or pin a commit: `pip install "git+https://github.com/chrischant3/Whitney.git@<commit SHA>"`.
+- **Python 3.11 or later, and Whitney.** Install a release or a commit with `pip install "git+https://github.com/chrischant3/Whitney.git@<tag or commit SHA>"`. Tag `v0.3.0` has everything on this page except the cost cap. For the cap, use a later release if there is one. If not, install from a clone of `main` (`pip install -e ".[dev]"` in the clone), or pin one of its commits.
 - **The harness's CLI and a way to reach the model.**
 
   | `--target` | Harness | Reaches the model through | Example `--model` |
@@ -224,13 +224,19 @@ With no earlier run it gives the count alone. Then offer a small run first, with
 
 If Whitney answers `unrecognized arguments: --estimate`, that install is too old for either. Count the runs yourself, tell the user the number, and say that the cost isn't reported.
 
-There is no ceiling. One eval file makes:
+**To cap a run,** add `--max-cost-usd <dollars>` to `whitney run`. Whitney 0.3.0 and earlier don't have it: `whitney run --help` lists it if your copy does. Once the finished runs have cost that much, no more start. The report then lists the scenarios that weren't run, and the exit code is 1 even if every run passed. It isn't a hard limit:
+
+- The runs in progress finish, so the total can go over.
+- It counts only what the harness reports. A run that timed out counts as nothing, and so does a Kilo subagent.
+- It covers one `whitney run`. Give each run what's left of the spend the user agreed.
+
+**To count the runs yourself:** one eval file makes:
 
 - each scenario × (1 + the number of variants) × epochs
 - plus each positive trigger prompt × 2 × epochs (the skill's run and a control without it)
 - plus each negative trigger prompt × epochs
 
-A file with 8 scenarios, one baseline, 4 positive and 2 negative prompts at 3 epochs is 48 + 24 + 6 = 78 agent runs. Use `--only`, `--epochs 1` and `--limit 1` to keep a run small while you iterate. Your provider's spend limit is the only cap.
+A file with 8 scenarios, one baseline, 4 positive and 2 negative prompts at 3 epochs is 48 + 24 + 6 = 78 agent runs. Use `--only`, `--epochs 1` and `--limit 1` to keep a run small while you iterate. Keep your provider's own spend limit as well.
 
 `--max-samples` sets how many agent runs go at once. The default is 2, and a higher number hasn't been tested. `whitney run` always runs the baseline, so reusing saved baseline scores saves nothing here.
 
@@ -242,7 +248,7 @@ Each of these is something this skill asks for. Say which ones apply when you re
 |---|---|---|
 | A model judge where a pattern can't decide | None. Nothing grades the quality, tone or accuracy of what a skill writes | Check for a phrase or a file the output must hold, and say that quality is ungraded. Or run those cases with `claude plugin eval` |
 | 0.8 per case and 1.0 for safety cases | One pass mark per eval file and check | Mark safety scenarios in `metadata`, and read each one's row: it must pass on every run. Or set `"min_pass_rate": 1.0` for the whole file |
-| A cost ceiling | None. It estimates the cost before a run and reports it after | Agree the estimate before starting, and keep runs small |
+| A cost ceiling | None in 0.3.0 and earlier. Later versions have `--max-cost-usd`, which the total can go over ([Cost](#cost)) | Agree the estimate before starting, set the cap if your copy has it, and keep runs small |
 | One table of scores per model | One report per run | A results folder per model, and a table built by hand |
 | Safety cases gated in a run of their own | One eval file per skill, so they can't be split out | Keep every scenario for the skill in one file |
 | Cases that only check the skill loads | An eval file needs at least one scenario | Add one scenario with a check on the reply or a file |

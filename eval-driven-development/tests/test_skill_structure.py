@@ -115,6 +115,17 @@ def test_the_whitney_reference_matches_what_whitney_accepts():
     assert "conclusive" in failed and "login" in failed
 
 
+def test_the_whitney_reference_says_which_versions_can_cap_the_cost():
+    guide = (SKILL_DIR / "references/whitney.md").read_text(encoding="utf-8")
+    assert "There is no ceiling" not in guide
+    cost = guide.split("\n## Cost\n", 1)[1].split("\n## ", 1)[0]
+    # The cap is newer than 0.3.0, so the page says how to tell if a copy has it.
+    assert "`--max-cost-usd" in cost and "0.3.0 and earlier" in cost
+    assert "`whitney run --help`" in cost
+    # It isn't a hard limit: runs in progress finish.
+    assert re.search(r"total can go over", cost)
+
+
 def test_the_numbered_steps_name_no_runner():
     steps = section("The Loop").split("### 1.", 1)[1]
     assert not re.search(r"claude plugin|whitney|--[a-z]", steps, re.I)
