@@ -224,10 +224,11 @@ With no earlier run it gives the count alone. Then offer a small run first, with
 
 If Whitney answers `unrecognized arguments: --estimate`, that install is too old for either. Count the runs yourself, tell the user the number, and say that the cost isn't reported.
 
-**To cap a run,** add `--max-cost-usd <dollars>` to `whitney run`. Whitney 0.3.0 and earlier don't have it: `whitney run --help` lists it if your copy does. Once the finished runs have cost that much, no more start. The report then lists the scenarios that weren't run, and the exit code is 1 even if every run passed. It isn't a hard limit:
+**To cap a run,** add `--max-cost-usd <dollars>` to `whitney run`. Whitney 0.3.0 and earlier don't have it: `whitney run --help` lists it if your copy does. Once the finished runs have cost that much, no more start. The report then lists the scenarios that weren't run, and the exit code is 1 even if every run passed. It isn't a hard limit, and it can stop a run early:
 
 - The runs in progress finish, so the total can go over.
 - It counts only what the harness reports. A run that timed out counts as nothing, and so does a Kilo subagent.
+- It needs a cost to count. If none of the first 3 runs to finish recorded one, no more start, however little was spent. That happens when they fail or time out, or when the harness has no price for the model, as with a provider in your own `kilo.jsonc` that sets none. Set the prices first, or agree with the user to run without a cap.
 - It covers one `whitney run`. Give each run what's left of the spend the user agreed.
 
 **To count the runs yourself:** one eval file makes:

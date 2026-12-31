@@ -124,6 +124,8 @@ def test_the_whitney_reference_says_which_versions_can_cap_the_cost():
     assert "`whitney run --help`" in cost
     # It isn't a hard limit: runs in progress finish.
     assert re.search(r"total can go over", cost)
+    # A model with no price stops a capped run early, however little was spent.
+    assert re.search(r"none of the first 3 runs to finish recorded one", cost)
 
 
 def test_the_numbered_steps_name_no_runner():

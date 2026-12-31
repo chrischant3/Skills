@@ -81,7 +81,7 @@ Leave out `--json`, which hides the progress lines; the scores are also in `aggr
 
 - **Find Whitney.** Follow the `write-evals` link in the skills folder (such as `~/.claude/skills/`) to the Whitney checkout it points into. If there is no link, ask for the path. If there is no checkout, do the audit only and say why.
 - **Give it a project path.** Whitney needs a project with the skill at `.claude/skills/<name>/`. If the skill isn't in one, build a project in a temporary folder, as "What it needs" in the reference describes.
-- Run `whitney validate` first, which is free. Then add `--execution docker` to each run if the user agreed to Docker. If this copy has `--max-cost-usd`, add it with the cap the user agreed for that model. Leave the number running at once at Whitney's default, and put `--results-dir` and `--log-dir` outside the skill. Keep the logs: the next estimate comes from them.
+- Run `whitney validate` first, which is free. Then add `--execution docker` to each run if the user agreed to Docker. If this copy has `--max-cost-usd`, add it with the cap the user agreed for that model, after checking its limits under "Cost" in the reference. Leave the number running at once at Whitney's default, and put `--results-dir` and `--log-dir` outside the skill. Keep the logs: the next estimate comes from them.
 
 **Keep results and logs out of git,** whichever tool you use: they hold full transcripts. Put them outside the repository, or in a folder it ignores.
 
