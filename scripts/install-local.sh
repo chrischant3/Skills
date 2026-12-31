@@ -4,6 +4,7 @@
 # or removed skills. See SPEC-install-script.md.
 #
 # Based on scripts/install-local.sh in testobsessed/exploratory-testing-skills (MIT).
+# Copyright (c) 2026 Exploratory Skills contributors. See THIRD_PARTY_NOTICES.md.
 
 set -eu
 
