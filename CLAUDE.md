@@ -8,9 +8,15 @@ Skills currently in this project:
 
 - **Testzilla** (specs in `SPEC.md`, `SPEC-change-scope.md` and `CAPABILITY-MAP.md`): a code review Claude Code plugin that assesses complexity, reviews the tests' code, analyses a diff or PR, uncovers code that could be affected by the code changes, and assesses the test coverage of any impacted code.
 - **requirements-to-tests** (`requirements-to-tests/`): reads a requirements document and produces a traceable analysis of requirements, ambiguities, missing requirements and test scenarios.
+- **definition-of-ready** (`definition-of-ready/`, spec in `SPEC-definition-of-ready.md`): judges whether a story, requirement, spec or ticket is ready to start, against the team's own definition or a default built on INVEST. It reports what's missing and doesn't edit the item.
 - **refine-to-ready** (`refine-to-ready/`, spec in `SPEC-refine-to-ready.md`): refines a story, spec or GitHub Issue until it meets the definition of ready. It works in a loop with `definition-of-ready`: that skill judges the item and this one fixes the gaps, then hands the revised item back to be judged again. Its tests check exact wording in `definition-of-ready` (the contract is listed in `SPEC-refine-to-ready.md`), so change the two skills together.
+- **defect-pattern-analysis** (`defect-pattern-analysis/`, report spec in `SPEC-defect-report.md`): finds the types of defect that keep recurring in Jira, with counts and trends at team and pattern level, never for individuals. With local clones of the linked repos, it can also estimate where defects were introduced.
 - **defect-readiness** (`defect-readiness/`, spec in `SPEC-defect-readiness.md`): judges whether one defect or a list gives a reader enough to reproduce the problem and start diagnosing it, with a confidence level, what's missing and how to improve the report. It reads Jira and GitHub Issues but never writes to them. It's separate from defect-pattern-analysis, which anonymises everything and never names a ticket.
 - **reproduce-defect** (`reproduce-defect/`, spec in `SPEC-reproduce-defect.md`): follows a defect's steps to reproduce, or works them out when there are none, runs them locally from the project's README and reports one of six outcomes, then offers a failing test that proves the bug. It asks before reaching anything beyond the machine. Until the owner says it can be released, it gives updated steps to paste instead of writing to Jira or GitHub.
+- **rules-audit** (`rules-audit/`, security spec in `SPEC-rules-audit-security.md`): audits instructions given to coding agents, such as `AGENTS.md`, `CLAUDE.md` and skills, for prompt engineering practice and security.
+- **eval-driven-development** (`eval-driven-development/`, spec in `SPEC-eval-driven-development.md`): builds or changes a skill, prompt or rules file eval-first: write the cases, see them fail, make the change, then gate on the suite and a no-skill baseline.
+- **eval-skill** (`eval-skill/`, spec in `SPEC-eval-skill.md`): assesses a skill on two models the user picks and reports what could be improved. It uses rules-audit for its audit, and eval-driven-development for the eval commands and to make improvements, so check it when you change either.
+- **verifier** (`verifier/`): checks claims about finished work and writes an evidence-backed Pass, Fail or Inconclusive verdict. It advises and never blocks a merge.
 - **Exploratory Test Session Orchestrator** (`test-orchestrator/`, specs in `SPEC.md` and `CAPABILITY-MAP.md`): a test lead agent runs persona-driven exploratory testing sessions against a web app, an API or a requirement, independently verifies what the sessions find, and produces a consolidated report of confirmed defects, observations and unconfirmed findings.
 
 ## Primary Users
@@ -57,14 +63,6 @@ Follow this process when developing in this project, loading the specified skill
 
 ## Signing Commits
 
-Only the project owner signs commits, in their own terminal. Agents commit with `git commit --no-gpg-sign` and never load the signing key into `ssh-agent` or save its passphrase.
+Commits don't need to be signed, by the project owner or by agents. Nothing checks for signatures: changes reach `main` only through a pull request that passes the `Tests` check.
 
-Sign only the newest commit on a branch, once per pull request:
-
-```bash
-git commit --amend -S --no-edit && git log -1 --format='%G? %GK'
-```
-
-The output should be `G` followed by the signing key's fingerprint. One signature is enough because each commit records the ID of the one before it, so a signature on the newest commit covers every earlier commit on the branch. Nothing in this repository checks signatures on individual commits.
-
-After signing, and before pushing, check that only the signature changed: the newest commit's files and parent must match the unsigned version.
+Agents commit with `git commit --no-gpg-sign`, so that a machine set to sign by default doesn't try to. They never load a signing key into `ssh-agent` or save its passphrase.
