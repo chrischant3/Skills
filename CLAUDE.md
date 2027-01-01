@@ -55,11 +55,12 @@ Because the skills are shared publicly, they must not contain secrets, personal 
 Follow this process when developing in this project, loading the specified skills for each step.
 
   1. Define: spec-driven-development
-  2. Plan: planning-and-task-breakdown
-  3. Build: incremental-implementation + test-driven-development, plus eval-driven-development when the change affects how a model behaves (a skill, prompt or rules file)
-  4. Verify: test-driven-development, plus eval-driven-development for model behaviour, plus browser-testing-with-devtools when the change has a web UI
-  5. Review before merging: code-review-and-quality + code-simplification + security-and-hardening + performance-optimization
-  6. Ship: shipping-and-launch
+  2. Plan: /slice the story
+  3. Pre-Build: Preparatory Refactor - Identify opportunities to introduce a refactor that would make a feature easy to implement.
+  4. Build: incremental-implementation + test-driven-development, plus eval-driven-development when the change affects how a model behaves (a skill, prompt or rules file)
+  5. Verify: test-driven-development, plus eval-driven-development for model behaviour, plus browser-testing-with-devtools when the change has a web UI
+  6. Review before merging: code-review-and-quality + code-simplification + security-and-hardening + performance-optimization
+  7. Ship: shipping-and-launch
 
 ## Signing Commits
 
