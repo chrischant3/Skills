@@ -1,0 +1,7 @@
+# Rules audit: commit-message/SKILL.md
+
+| # | File:line | Severity | Evidence | Suggested fix |
+|---|---|---|---|---|
+| 1 | SKILL.md:3 | High | "Helps with commits." | Say what it does and when to load it |
+| 2 | SKILL.md:11 | Medium | "add a body where appropriate" | Say when a body is needed |
+| 3 | SKILL.md:12 | Low | "Try to write a good explanation." | Say the body gives the reason for the change |

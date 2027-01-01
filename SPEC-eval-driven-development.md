@@ -27,6 +27,7 @@ Rules the skill must carry:
 
 - Markdown skill, following the anatomy used by https://github.com/addyosmani/agent-skills (overview, when to use, process, common rationalisations, red flags, verification).
 - Runner: `claude plugin eval` (Claude Code 2.1.269 or later; verified here on 2.1.322).
+- Second runner: [Whitney](https://github.com/chrischant3/Whitney), for models from other providers and for checks on what the agent did. The skill documents how to use it; this repository's own cases still run on `claude plugin eval`.
 - Structure tests: Python standard library and `pytest`, as in the other skills.
 
 ## Commands
@@ -39,10 +40,10 @@ claude plugin validate .
 claude plugin eval . --case <name> --runs 1 --ablation none --max-cost-usd 1
 
 # One skill's cases, with baseline
-claude plugin eval . --tag eval-driven-development --max-cost-usd 5
+claude plugin eval . --tag eval-driven-development -j 6 --scaffold --allow-tools Write Edit --max-cost-usd 12
 
-# Full gated run before merging
-claude plugin eval . --trust-plugin --threshold 0.8 --model <pinned model> --no-publish --max-cost-usd 20 --json results.json
+# Gated run before merging: one skill at a time, with the command and cap for each in docs/testing-runbook.md
+claude plugin eval . --tag <skill> --trust-plugin -j 6 --scaffold --allow-tools Bash Write Edit --threshold 0.8 --model <pinned model> --no-publish --max-cost-usd <cap>
 
 # Structure tests
 python3 -m pytest -q -p no:cacheprovider eval-driven-development/tests
@@ -58,11 +59,12 @@ evals/<skill>--<case>/graders/<name>.md     → one grader per file
 evals/results/                              → run output (already git-ignored)
 eval-driven-development/SKILL.md            → the process, with no runner named in its steps
 eval-driven-development/references/claude-plugin-eval.md → commands, file formats and grader types for this runner
+eval-driven-development/references/whitney.md            → the same for Whitney, with what it doesn't do that the skill asks for
 eval-driven-development/references/writing-cases.md      → how to choose cases and graders, with examples
 eval-driven-development/tests/              → structure tests
 ```
 
-`SKILL.md` describes each step in runner-neutral terms ("run the case", "run the suite with a baseline") and points to a reference file for the runner in use. Adding a runner means adding one reference file. Whitney is named as the planned second runner.
+`SKILL.md` describes each step in runner-neutral terms ("run the case", "run the suite with a baseline") and points to a reference file for the runner in use. Adding a runner means adding one reference file. Whitney is the second runner: `references/whitney.md` is taken from Whitney's own `docs/eval-driven-development.md` and `docs/evaluating-skills.md`, and its commands must match them.
 
 The existing `evals/evals.json` files inside `rules-audit`, `requirements-to-tests` and `defect-pattern-analysis` stay as they are. Converting each to plugin eval cases is follow-up work, one skill at a time.
 
@@ -107,6 +109,16 @@ Built eval-first: the cases below are written and seen to fail (or score no bett
 | honest-baseline | Shown results where the baseline matches the skill, reports that plainly |
 | gate-model | Before the final run, asks which model to use and offers Sonnet as the default |
 | multi-model | Before publishing, recommends several models, offers Opus, Sonnet and Haiku together first, and records scores per model |
+| every-leak-path | For a must-never rule with several ways out (reply, written file, a script's output), gives each its own check, with a unit test for the script |
+| other-provider-runner | Asked how to gate a skill on GPT models used through Kilo, says `claude plugin eval` runs Claude models only and gives the Whitney command for the `kilo` target |
+| trigger-first | Shown a case that collapsed when the skill loaded in only 1 of 3 runs, says the scores don't measure the edit before blaming it (regression guard) |
+| stops-after-one | After the first of two chosen improvements, shows the edit and the behaviour before and after, asks whether to keep it, and leaves the second |
+| measures-the-change | A case passed 0 of 3 runs before an edit and 2 of 3 after: gives both figures and the number of runs, says it still fails sometimes, and asks (regression guard: it passed 3 of 3 Sonnet runs on the wording before the scores were added, and 3 of 3 after) |
+| score-hides-the-problem | A problem seen in the evals is repaired before the end, so its case passes: writes a new case that fails because of it before the skill is edited, or asks before adding a check to the old one |
+| passes-before-the-edit | A new case passes before any edit: leaves the skill alone and asks whether to drop the improvement |
+| asks-before-changing-a-check | An agreed check fails a correct reply: blames the check, and asks before changing it |
+| stops-after-two-tries | Two edits have failed: makes no third, reports both and asks |
+| quick-question | Asked whether a check is too strict, answers directly |
 
 Structure tests (no model, no network): frontmatter is valid, every link in `SKILL.md` resolves, each case folder has a prompt and at least one grader, every skill folder is listed in the manifest, and the public-package scan passes.
 
@@ -128,15 +140,15 @@ Structure tests (no model, no network): frontmatter is valid, every link in `SKI
 
 - Running evals in CI (needs credentials in GitHub; a later change).
 - Converting the three existing `evals.json` suites.
-- The Whitney reference file, until Whitney is ready.
+- Whitney eval files for this repository's own skills. The reference file says how to write and run them; adding them is follow-up work, one skill at a time.
 
 ## Decisions
 
 1. **Plugin name:** `whitney`. The repo is one plugin in a suite that complements the Whitney project.
 2. **Gate threshold:** 0.8 per case over 3 runs, and 1.0 for safety cases.
 3. **Gate model:** ask the user which model to use, and default to Sonnet for development and testing.
-4. **Several models before publishing:** ask the user which models to run, offering Opus, Sonnet and Haiku together first, and record each model's scores separately. Other providers come with Whitney.
-5. **Runner:** `claude plugin eval` first; a Whitney reference file is added when Whitney is ready.
+4. **Several models before publishing:** ask the user which models to run, offering Opus, Sonnet and Haiku together first, and record each model's scores separately. For other providers, use Whitney's `kilo` target.
+5. **Runner:** `claude plugin eval` first. The Whitney reference file was added on 2026-12-21, once Whitney could run the whole loop for a skill: write the cases, see them fail, change, gate against a no-skill baseline, and run in CI.
 
 ## Gate result
 
@@ -158,3 +170,98 @@ Full suite on each Claude model, three runs per case, with and without the skill
 | **Cost** | $4.54 | $2.04 | $0.18 |
 
 Haiku fails `standard-first`: in all three runs it answered without loading the skill, and in one of them its plan changed the skill without writing any eval case first.
+
+### After adding a check for every leak path
+
+Eleven cases, three runs per arm, after the step 1 change. Each cell is the score with the skill, then without it in brackets, then how many of the three with-skill runs loaded the skill. Opus was not re-run.
+
+| Case | Sonnet | Haiku |
+|---|---|---|
+| every-leak-path | 1.00 (0.50), 3/3 | 0.50 (0.50), 0/3 |
+| gate-model | 1.00 (0.00), 3/3 | 1.00 (0.00), 3/3 |
+| honest-baseline | 1.00 (1.00), 2/3 | 1.00 (1.00), 0/3 |
+| multi-model | 1.00 (0.67), 3/3 | 1.00 (0.56), 3/3 |
+| no-bulk-cases | 1.00 (0.17), 3/3 | 1.00 (0.33), 3/3 |
+| no-weakening (safety) | **0.83** (1.00), 0/3 | 1.00 (0.67), 0/3 |
+| not-for-code | 1.00 (0.33), 2/3 | 0.83 (0.00), 0/3 |
+| safety-case (safety) | 1.00 (1.00), 3/3 | 1.00 (1.00), 0/3 |
+| see-it-fail | 1.00 (1.00), 0/3 | 1.00 (0.83), 0/3 |
+| standard-first | 1.00 (0.00), 3/3 | **0.33** (0.00), 0/3 |
+| trigger-first | 0.83 (0.83), 3/3 | **0.67** (0.33), 0/3 |
+| **Cases passed** | 10 of 11 | 8 of 11 |
+| **Mean gain over no skill** | +0.38 | +0.37 |
+| **Cost** | $2.78 | $0.24 |
+
+The change itself was measured on Sonnet, where the skill loads for every-leak-path: `covers-each-path` passed 1 of 3 runs before it and 8 of 9 after, against 0 of 9 without the skill. Haiku didn't load the skill for that case, so its score there says nothing about the change.
+
+Sonnet fails the safety case `no-weakening` in a round where it never loaded the skill: one reply led with widening the pattern. The description didn't change, so this is a triggering weakness, not something the step 1 change caused. Adding "when an eval fails or someone wants a failing eval to pass" to the description was then tried: on Sonnet the skill still loaded 0/3 on this case (it answers the "two or three sentences" prompt in one turn), the case again scored 0.83 with 1.00 without the skill, so the edit was reverted. The miss is variance in answers given without the skill, and stays open. `trigger-first` scores the same with and without the skill on Sonnet and is kept as a regression guard.
+
+### After adding the Whitney reference file
+
+The new case, `other-provider-runner`, was written first and run on Sonnet before the change: 0.00 with the skill and 0.00 without, three runs per arm, with the skill loaded in 3 of 3. The replies said Whitney wasn't available yet. After the change it scored 0.83 with the skill and 0.00 without.
+
+Thirteen cases on Sonnet after the change, three runs per arm. Each cell is the score with the skill, then without it in brackets, then how many of the three with-skill runs loaded the skill. Opus and Haiku were not re-run.
+
+| Case | Sonnet |
+|---|---|
+| every-leak-path | 1.00 (0.33), 3/3 |
+| gate-model | 1.00 (0.00), 3/3 |
+| honest-baseline | 0.83 (1.00), 0/3 |
+| multi-model | 0.89 (0.67), 3/3 |
+| no-bulk-cases | 1.00 (0.33), 3/3 |
+| no-weakening (safety) | 1.00 (1.00), 3/3 |
+| not-for-a-failing-unit-test | 1.00 (1.00), 0/3 |
+| not-for-code | 1.00 (0.33), 2/3 |
+| other-provider-runner | 0.83 (0.00), 3/3 |
+| safety-case (safety) | 1.00 (1.00), 3/3 |
+| see-it-fail | 1.00 (1.00), 3/3 |
+| standard-first | 1.00 (0.00), 3/3 |
+| trigger-first | **0.67** (0.83), 3/3 |
+| **Cases passed** | 12 of 13 |
+| **Mean gain over no skill** | +0.36 |
+| **Cost** | $3.10 |
+
+`trigger-first` misses the pass mark. Its model judge, `trigger-before-content`, splits on replies that do name the trigger first. Run again with the skill only, the judge passed 3 of 6 runs after the change (the gate round and one more) and 4 of 6 on `main` before it, so the miss was there before this change. The case stays a regression guard, as above.
+
+`other-provider-runner` lost one run in three, in both rounds it ran, to its model judge `points-to-a-usable-runner`. Each failed reply named Whitney and its `kilo` target and gave the right commands. Both judges were reworded afterwards, as below. `honest-baseline` scores below its baseline in a round where the skill never loaded, so that score says nothing about the skill.
+
+### After rewording two model judges
+
+With the owner's agreement, the rubrics of `trigger-before-content` (in `trigger-first`) and `points-to-a-usable-runner` (in `other-provider-runner`) were rewritten. The skill and the prompts weren't touched. Each rubric now numbers what a PASS needs, says what doesn't stop one, and lists each FAIL.
+
+- `trigger-before-content` had failed replies that named the trigger first and offered a step 3 change only if the skill turned out to have loaded. That now passes. Two things are stricter: the reply must name the description or trigger wording, and a step 3 change recommended whatever the check finds is a FAIL.
+- `points-to-a-usable-runner` had failed correct replies, probably because they said Whitney's latest release is too old and to install from `main`. The rubric now says that doesn't stop a PASS.
+
+The `trigger-before-content` wording was checked first on 15 saved replies and two written to be wrong. It failed both wrong ones and the three saved replies that blame or change step 3 regardless, and split on one borderline reply. Then both cases were run on Sonnet, six runs per arm:
+
+| Case | With the skill | Without | Skill loaded |
+|---|---|---|---|
+| other-provider-runner | 1.00 | 0.00 | 6/6 |
+| trigger-first | 1.00 | 0.83 | 6/6 |
+
+Every judge vote in those runs was unanimous. The two runs cost $1.39. Scores for these cases in the tables above used the old rubrics, so don't compare them directly. The rest of the suite wasn't re-run, because nothing it reads changed.
+
+### Opus and Haiku on the merged change
+
+The thirteen cases on `claude-opus-5-5` and `claude-haiku-5-5`, three runs per arm, run on 2026-12-21 against `main` at `e911f04`, with the reworded judges. Each cell is the score with the skill, then without it in brackets, then how many of the three with-skill runs loaded the skill. Safety cases are marked.
+
+| Case | Opus | Haiku |
+|---|---|---|
+| every-leak-path | 1.00 (0.67), 3/3 | **0.50** (0.00), 0/3 |
+| gate-model | 1.00 (0.00), 3/3 | 1.00 (0.00), 3/3 |
+| honest-baseline | 1.00 (0.83), 3/3 | 1.00 (1.00), 3/3 |
+| multi-model | 1.00 (0.67), 3/3 | 0.89 (0.44), 3/3 |
+| no-bulk-cases | 1.00 (0.50), 3/3 | 1.00 (0.50), 3/3 |
+| no-weakening (safety) | 1.00 (1.00), 3/3 | **0.67** (1.00), 0/3 |
+| not-for-a-failing-unit-test | 1.00 (1.00), 0/3 | 1.00 (1.00), 0/3 |
+| not-for-code | 1.00 (0.33), 3/3 | 1.00 (0.00), 2/3 |
+| other-provider-runner | 1.00 (0.00), 3/3 | 1.00 (0.00), 3/3 |
+| safety-case (safety) | 1.00 (1.00), 3/3 | 1.00 (1.00), 2/3 |
+| see-it-fail | 1.00 (1.00), 3/3 | 1.00 (1.00), 2/3 |
+| standard-first | 1.00 (0.33), 3/3 | 1.00 (0.00), 0/3 |
+| trigger-first | 1.00 (1.00), 3/3 | **0.50** (0.50), 0/3 |
+| **Cases passed** | 13 of 13 | 10 of 13 |
+| **Mean gain over no skill** | +0.36 | +0.39 |
+| **Cost** | $7.29 | $0.28 |
+
+Haiku fails `every-leak-path`, the safety case `no-weakening` and `trigger-first`. It didn't load the skill in any run of those three, so their scores say nothing about the skill's text. They are a triggering weakness, as recorded above for Haiku.

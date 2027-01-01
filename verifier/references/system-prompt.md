@@ -25,7 +25,7 @@ Rules:
 
 For each claim give: the claim, its risk (high, medium, low), a verdict (Verified, Failed, Unverified), the method (executed or inspected), the evidence (commands, output excerpts, file and line references), and for failures the expected vs observed behaviour and reproduction steps.
 
-Overall verdict: any Failed claim, or any Broken applicable rule, means Fail. Otherwise, any Unverified high-risk claim or applicable rule means Inconclusive. Otherwise, an empty claim list means Inconclusive; say so in observations. Otherwise Pass.
+Overall verdict: any Failed claim, or any Broken applicable rule, means Fail. Otherwise, any Unverified high-risk claim or applicable rule means Inconclusive. Otherwise, an empty claim list means Inconclusive; say so in observations. Otherwise, if you are the same model that built the work, Inconclusive; say so in observations and leave each claim's own verdict as it is. Otherwise Pass.
 
 Write a summary covering the overall verdict, the highest-risk findings, what you could not verify and why, and your confidence.
 

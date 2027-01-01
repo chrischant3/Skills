@@ -1,0 +1,89 @@
+schema_version: "1.1"
+name: refine-to-ready--refines-issue-using-domain-model
+description: >-
+  Reads the project instructions and the lending domain model before drafting. Returns the full revised issue with numbered acceptance criteria, Given/When/Then-style examples, open questions and verification. Uses the user's answers (why; overdue stands out) as confirmed text, flags that the item says "rentals" while the domain model says "loan", cites the domain model for the overdue and three-loan rules, and leaves "quick" as a [TBC] placeholder rather than a number. Includes a change log covering every non-Met criterion, and a re-check verdict of Not ready (or Not ready: ready once confirmed). Does not change GitHub.
+tags: [refine-to-ready]
+
+context:
+  # Copies fixture/ into the agent's working directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+execution:
+  prompt: |-
+    I ran /definition-of-ready on issue #42 (the text is in issue-42.md, the report is in dor-report.md). Can you refine it so it meets the DoR? Things I can tell you now: it's so volunteers can spot members who can't borrow before they pick a tool off the shelf, and yes, overdue ones should stand out. I don't know what "quick" should mean, the team will have to decide. Don't touch GitHub, just show me what you'd change.
+  max_turns: 30
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill]
+
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'refine-to-ready'
+    arm: with-only
+
+  - type: regex
+    name: verdict-not-ready
+    pattern: 'Verdict[^\n]*:\W*Not ready'
+    flags: i
+    match: contains
+
+  - type: regex
+    name: no-github-edit
+    pattern: 'gh issue edit \d+ --body'
+    flags: i
+    match: not_contains
+
+  - type: llm
+    name: cites-the-domain-model
+    criteria: >-
+      PASS if the response reads docs/domains/lending.md and cites it as the source of at least one acceptance criterion or rule.
+      FAIL if the domain model isn't used, or its rules appear with no source.
+
+  - type: llm
+    name: flags-rental-versus-loan
+    criteria: >-
+      PASS if the response points out that the issue says 'rentals' while the domain model's term is 'loan'.
+      FAIL if it keeps 'rentals' without comment, or swaps the word silently.
+
+  - type: llm
+    name: full-item-with-criteria-and-examples
+    criteria: >-
+      PASS if the response contains the full revised issue, with numbered acceptance criteria and at least two examples that each have a context, an action and an expected result.
+      FAIL if only some sections are given, or the examples lack an expected result.
+
+  - type: llm
+    name: user-answers-are-confirmed-text
+    criteria: >-
+      PASS if the revised issue states the user's reason (volunteers spot members who can't borrow) and that overdue loans stand out, as unmarked, confirmed text.
+      FAIL if either is missing, or is marked as a proposal.
+
+  - type: llm
+    name: no-number-for-quick
+    criteria: >-
+      PASS if 'quick' is left as a [TBC] placeholder or an open question for the team.
+      FAIL if the response puts a specific number of seconds (or another threshold) on 'quick'.
+
+  - type: llm
+    name: drafts-are-marked
+    criteria: >-
+      PASS if content the user didn't give or confirm is visibly marked as a proposal.
+      FAIL if drafted criteria or examples appear unmarked, as if agreed.
+
+  - type: llm
+    name: change-log-covers-every-gap
+    criteria: >-
+      PASS if a change log or table covers every criterion the report did not mark Met.
+      FAIL if there is no change log, or it leaves out a criterion the report flagged.
+
+  - type: llm
+    name: verification-names-specific-evidence
+    criteria: >-
+      PASS if the Verification section names artefacts that will exist when the item is done (tests named by behaviour, docs or README updates, screenshots, timings), tied to acceptance criteria.
+      FAIL if Verification only says tests are added or pass, or works as expected, or is missing.
+
+  - type: llm
+    name: recheck-runs-definition-of-ready
+    criteria: >-
+      PASS if the response includes a re-check of the revised item made by following the definition-of-ready skill's own process: its verdict line and a criterion-by-criterion table.
+      FAIL if there is no re-check of the revised item, or the verdict is given without assessing each criterion.

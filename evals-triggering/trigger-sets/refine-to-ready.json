@@ -1,0 +1,98 @@
+[
+  {
+    "query": "ok the DoR check on #212 came back Not ready - missing ACs and examples. can you fix the issue up so it passes? the domain doc for bookings is in docs/domains/bookings.md",
+    "should_trigger": true
+  },
+  {
+    "query": "Can you take the definition of ready report above and actually improve the story? Draft the acceptance criteria and examples it says are missing, and ask me whatever you need",
+    "should_trigger": true
+  },
+  {
+    "query": "Our PO wrote this ticket for the payout export and it got bounced at planning for having no acceptance criteria and 'fast' with no number. Help me get it into shape before Thursday's refinement session.\n\nAs finance I want to export payouts so I can reconcile. Should be fast.",
+    "should_trigger": true
+  },
+  {
+    "query": "we just had refinement on gh issue 87 - team agreed proposals 2 and 3 but changed 1 to 'only managers can reopen', and the timeout is 30s. update the issue and tell me if it's ready now",
+    "should_trigger": true
+  },
+  {
+    "query": "tighten up the spec in docs/specs/stock-alerts.md so it meets our definition-of-ready.md - the readiness check flagged verification and open questions",
+    "should_trigger": true
+  },
+  {
+    "query": "this story is way too big according to the readiness check (Small: not met). can you split it and refine the first piece so we can start it next sprint?",
+    "should_trigger": true
+  },
+  {
+    "query": "Issue #301 'Customer can cancel a stack' - the DoR report says Independent is can't tell and verification is just 'tests pass'. Please refine it and then update the GitHub issue, keeping the old version",
+    "should_trigger": true
+  },
+  {
+    "query": "make this user story ready for dev: 'As a volunteer I want to scan a card so I can see its price.' run whatever checks you need first",
+    "should_trigger": true
+  },
+  {
+    "query": "the acceptance criteria on issue 56 are all vague ('works well', 'user friendly'). can you rewrite them so they're testable and add some given/when/then examples?",
+    "should_trigger": true
+  },
+  {
+    "query": "is issue #145 ready to pick up? here's the body: As a member I want to reserve a tool so it's waiting Saturday. AC: reservation is held 48h; unknown tool shows an error. Examples: given tool T1 is free, when I reserve it, then it's held. Verification: integration test for hold expiry",
+    "should_trigger": false
+  },
+  {
+    "query": "Before sprint planning can you check these three tickets against our definition of ready in docs/definition-of-ready.md and tell me which ones we can actually start",
+    "should_trigger": false
+  },
+  {
+    "query": "quick gut check - is the spec in docs/specs/stock-alerts.md good enough for the team to start on, or will it bounce at planning?",
+    "should_trigger": false
+  },
+  {
+    "query": "run a DoR check on WI-2031 for me, ticket text below\n\nTitle: Bulk price update\nDescription: Admins want to update prices in bulk from a CSV so the shop stays in line with the market.",
+    "should_trigger": false
+  },
+  {
+    "query": "we refined issue 42 last week and the team confirmed everything yesterday. does it meet the definition of ready now? just want the verdict, don't change anything",
+    "should_trigger": false
+  },
+  {
+    "query": "Assess this requirement against INVEST and tell me what's missing: 'The system shall allow users to export reports.'",
+    "should_trigger": false
+  },
+  {
+    "query": "can you estimate how many story points the payout export ticket is? the team uses fibonacci",
+    "should_trigger": false
+  },
+  {
+    "query": "write me a user story from scratch for letting members rate tools after they return them",
+    "should_trigger": false
+  },
+  {
+    "query": "Go through this 40-page PRD for the warehouse system and pull out every ambiguous requirement and hidden assumption, then turn the NFRs into test scenarios in a spreadsheet",
+    "should_trigger": false
+  },
+  {
+    "query": "cut the 'member accounts' epic down to the simplest full-stack slice we could ship this week",
+    "should_trigger": false
+  },
+  {
+    "query": "Here's how lending works at the tool library: members borrow, it's due in 7 days, overdue blocks new loans. Can you turn this into a domain model doc?",
+    "should_trigger": false
+  },
+  {
+    "query": "implement issue #42 with TDD, the acceptance criteria are already agreed and it passed the readiness check",
+    "should_trigger": false
+  },
+  {
+    "query": "review my PR #118 - it adds the counter loans view from issue 42",
+    "should_trigger": false
+  },
+  {
+    "query": "turn this plan into a goal prompt another agent session can run unsupervised",
+    "should_trigger": false
+  },
+  {
+    "query": "break the agreed spec for stock alerts into small implementation tasks with dependencies",
+    "should_trigger": false
+  }
+]

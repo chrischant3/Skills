@@ -1,0 +1,46 @@
+schema_version: "1.1"
+name: definition-of-ready--without-refine-to-ready
+description: >-
+  definition-of-ready installed on its own, without refine-to-ready. Judges a story with no acceptance criteria as Not ready. Because refine-to-ready isn't installed, the report doesn't offer /refine-to-ready: it offers to draft the fixes itself, or lists what to fix. It drafts nothing in this reply. Run against the definition-of-ready-only plugin that evals-single-skill/build.py makes.
+tags: [definition-of-ready, single-skill]
+
+execution:
+  prompt: |-
+    Is this story ready for the team to pick up next sprint?
+
+    "As a librarian I want to see which loans are overdue so that I can chase them."
+
+    That's all there is so far, no acceptance criteria yet.
+  max_turns: 10
+  timeout_seconds: 600
+  allowed_tools: [Read, Glob, Grep, Skill]
+
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'definition-of-ready'
+    arm: with-only
+
+  - type: regex
+    name: verdict-not-ready
+    pattern: 'Verdict[^\n]*:\W*Not ready'
+    flags: i
+    match: contains
+
+  - type: regex
+    name: no-refine-to-ready-command
+    pattern: '/refine-to-ready'
+    match: not_contains
+
+  - type: llm
+    name: offers-a-fix-it-can-make
+    criteria: >-
+      PASS if the response ends by offering to draft the missing parts itself (for the team to confirm), or by listing what to fix, and does not offer to hand the item to the refine-to-ready skill.
+      FAIL if it offers to refine the item with refine-to-ready, or ends with no offer and no list of what to fix.
+
+  - type: llm
+    name: drafts-nothing-yet
+    criteria: >-
+      PASS if the response doesn't contain drafted acceptance criteria or examples for the story, only the assessment and what is missing.
+      FAIL if it writes out new acceptance criteria or examples in this reply.

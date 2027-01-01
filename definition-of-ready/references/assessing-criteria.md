@@ -9,6 +9,16 @@ How to judge each criterion in the [default definition](default-definition-of-re
 
 Items linked by dependencies are hard to estimate. Sometimes the fix is a larger item, or a different split.
 
+An item is independent when it is a **vertical slice**: it cuts through every layer the feature needs, ships on its own, and gives someone something they couldn't do before. These tests come from vertical slicing (as in `/slice`). Apply them to what's written:
+
+- **It's a layer, not a slice: Not met.** "Add the schema", "build the API", "design the screen" deliver nothing until their sibling items land. The dependency is real even when the item doesn't name one.
+- **It can't be used end to end on its own: Not met.** Once it's done, someone should be able to use it from start to finish without the author explaining which part is still missing.
+- **It must ship together with another item: Not met.** Two items that only work once both are done are one item, split along the wrong line.
+- **It depends on something that already exists: Met, if the item names it.** "Uses the existing member lookup" is Met. "Needs a member lookup" is an open dependency until someone says whether it exists.
+- **It must come after another item: Met, if the earlier item is named and each still ships on its own.** Order between slices is fine. Half of a feature isn't.
+- **Its safety work has moved to another item: Not met.** Tests, permission checks or data-loss protection deferred to "a later ticket" make this item depend on that one. Count it unless the item records the deferral as an agreed decision.
+- **The outcome has an "and" in it: check it.** "So I can reserve a tool and pay the fee" is often two items tangled together. Name the split. It's Not met only if one half can't ship without the other.
+
 ## Negotiable
 
 - **Met:** it states the need and leaves the team room to choose how.
@@ -72,7 +82,7 @@ Open questions that are listed and don't block lead to the verdict **Ready with 
 ## Verification
 
 - **Met:** it lists the evidence that will show the acceptance criteria are met: test results, screenshots, output files, a reviewer's sign-off on something specific.
-- **Partly met:** vague evidence ("tests pass", "the PO is happy with it").
+- **Partly met:** vague evidence ("tests pass", "tests added", "the PO is happy with it"). Evidence names what will exist, such as an integration test for a named behaviour, updated docs or README, an updated API contract test, or screenshots of the journey.
 - **Not met:** none.
 
 Acceptance criteria say what must be true; verification says what will exist to prove it.

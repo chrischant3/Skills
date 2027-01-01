@@ -9,8 +9,9 @@ description: >-
   how they escape, or how defect patterns are trending. Can also link defects to GitLab merge
   requests and Azure DevOps pull requests, report link coverage per repo and show which
   directories fixes land in, and can report what ticket history says about
-  clarity, complexity and flow, as three separate groups of signals. Declines any per-person
-  breakdown. Estimates of where defects were introduced are planned but not ready yet.
+  clarity, complexity and flow, as three separate groups of signals. With local clones of the
+  linked repos, can also estimate where defects were introduced. Declines any per-person
+  breakdown.
 ---
 
 # Defect pattern analysis

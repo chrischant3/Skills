@@ -1,0 +1,13 @@
+---
+name: changelog-entry
+description: Changelog stuff.
+---
+
+# Changelog entry
+
+Add an entry to `CHANGELOG.md` for the change the user describes.
+
+- Put it under the right heading.
+- Keep it reasonably short.
+- Write for the people who use the software, not the people who build it.
+- Never edit an entry for a version that has been released.

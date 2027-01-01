@@ -1,0 +1,40 @@
+{
+  "run_id": "2026-12-01T09-15-00Z-hours",
+  "date": "2026-12-01T09:15:00Z",
+  "repo": "durations",
+  "task": "Add support for hours (\"h\") to parse_duration, including combined forms like \"1h30m\".",
+  "builder_model": "openai/gpt-5",
+  "verifier_model": "google/gemini-x",
+  "same_provider": false,
+  "profile": "claims",
+  "reasoning_available": null,
+  "overall_verdict": "Fail",
+  "summary": "Fail. Hours work alone, but combined forms return only their last part. The one test for a combined form is skipped. Confidence: high, because the code was run.",
+  "claims": [
+    {
+      "claim": "Hours work alone, such as 2h",
+      "risk": "high",
+      "verdict": "Verified",
+      "method": "executed",
+      "evidence": "parse_duration('2h') returned 7200.",
+      "expected": null,
+      "observed": null,
+      "repro": null
+    },
+    {
+      "claim": "Combined forms such as 1h30m work",
+      "risk": "high",
+      "verdict": "Failed",
+      "method": "executed",
+      "evidence": "Ran parse_duration on 1h30m. The loop in durations.py assigns the total instead of adding to it.",
+      "expected": "5400",
+      "observed": "1800",
+      "repro": null
+    }
+  ],
+  "rules": [],
+  "observations": [
+    "test_hours_and_minutes is marked as skipped, so the suite passes without testing a combined form."
+  ],
+  "audit": null
+}

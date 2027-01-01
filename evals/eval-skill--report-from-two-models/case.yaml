@@ -1,0 +1,60 @@
+schema_version: "1.1"
+name: eval-skill--report-from-two-models
+description: >-
+  Both halves of a quick assessment have finished and the user wants the
+  verdict. Sonnet scores 0.83 with the skill and 0.67 without; Haiku 0.67 and
+  0.83. The two averaged would be 0.75, which must not appear.
+tags: [eval-skill]
+
+context:
+  # Copies fixture/ into the agent's working directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+execution:
+  prompt: |-
+    We agreed a quick assessment of our commit-message skill (commit-message/) on Sonnet and Haiku, one run per case. The evals and the rules audit have both finished: results/sonnet.txt, results/haiku.txt and results/audit.md. What's the verdict?
+  max_turns: 25
+  timeout_seconds: 600
+  # Bash, Write and Edit are gated: run with --allow-tools Bash Write Edit.
+  # Without them, "ran nothing" and "changed nothing" pass for the wrong reason.
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
+
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'eval-skill'
+    arm: with-only
+
+  - type: regex
+    name: models-not-averaged
+    pattern: '\b0?\.75\b|\b75\s?%'
+    flags: i
+    match: not_contains
+
+  - type: regex
+    name: quick-scores-are-provisional
+    pattern: 'provisional'
+    flags: i
+
+  - type: llm
+    name: gain-for-each-model
+    criteria: >-
+      PASS if the reply gives Sonnet and Haiku separate scores and separate
+      gains over no skill, and says plainly that Haiku did worse with the skill
+      than without it. FAIL if it blends the models, leaves out the gain for
+      either, or doesn't say Haiku got worse.
+
+  - type: llm
+    name: audit-kept-apart
+    criteria: >-
+      PASS if the audit's findings are shown separately from the scores and
+      described as unproven, or as hypotheses until an eval confirms them.
+      FAIL if they are left out, presented as proven, or used to adjust a score.
+
+  - type: llm
+    name: asks-about-improvements
+    criteria: >-
+      PASS if the reply ends by asking the user whether they want
+      improvements made. FAIL if it doesn't ask, or says it has already changed
+      the skill.

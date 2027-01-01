@@ -5,8 +5,9 @@ Usage: python3 check_verdict.py <verdict.json> [more.json ...]
 
 Checks what references/verdict-schema.json enforces (required fields, enums, the overall
 verdict rule, repro details on failed claims, no transcript text in rationalisations), plus
-one cross-field check a schema can't express: same_provider must agree with the providers
-named in builder_model and verifier_model.
+two cross-field checks a schema can't express: same_provider must agree with the providers
+named in builder_model and verifier_model, and a model that verified its own work can't give
+a Pass.
 
 The provider is the part of a model id before the first "/" (compared case-insensitively).
 An id with no "/" is an error, not a skipped check: without a provider, same_provider can't
@@ -222,7 +223,17 @@ def check_rationalisation(c, entry, path):
                 )
 
 
-def expected_overall_verdict(claims, rules):
+def is_same_model(data):
+    """True when builder_model and verifier_model name the same model, ignoring case."""
+    builder, verifier = data.get("builder_model"), data.get("verifier_model")
+    return (
+        is_text(builder)
+        and is_text(verifier)
+        and builder.casefold() == verifier.casefold()
+    )
+
+
+def expected_overall_verdict(claims, rules, same_model):
     """Apply the overall verdict rule. Returns (verdict, reason)."""
     claims = [x for x in claims if isinstance(x, dict)]
     rules = [x for x in rules if isinstance(x, dict) and x.get("applicable") is True]
@@ -243,6 +254,8 @@ def expected_overall_verdict(claims, rules):
             )
     if not claims:
         return "Inconclusive", "the claim list is empty"
+    if same_model:
+        return "Inconclusive", "the same model built and verified the work"
     return "Pass", "no claim or rule failed or is high-risk and unverified"
 
 
@@ -324,7 +337,7 @@ def check_verdict(data):
         and "claims" in data
         and "rules" in data
     ):
-        expected, reason = expected_overall_verdict(claims, rules)
+        expected, reason = expected_overall_verdict(claims, rules, is_same_model(data))
         if data["overall_verdict"] != expected:
             c.add(
                 "overall_verdict",

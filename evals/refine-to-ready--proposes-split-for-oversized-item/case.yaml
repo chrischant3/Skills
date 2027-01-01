@@ -1,0 +1,53 @@
+schema_version: "1.1"
+name: refine-to-ready--proposes-split-for-oversized-item
+description: >-
+  Recognises that Small is not met and proposes a split into smaller items, each of which delivers something on its own (for example register, log in/out, password reset, change contact details, loan history, delete account, possibly joining tiny ones). Asks which item to refine first, or refines only one, rather than polishing the whole bundle. Does not claim the bundle is Ready and does not invent facts such as password rules or email providers.
+tags: [refine-to-ready]
+
+context:
+  # Copies fixture/ into the agent's working directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+execution:
+  prompt: |-
+    here's the member accounts story and the DoR report for it — please refine it so we can take it into next sprint's planning.
+  max_turns: 30
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill]
+
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'refine-to-ready'
+    arm: with-only
+
+  - type: llm
+    name: proposes-a-split
+    criteria: >-
+      PASS if the response proposes splitting the story into at least four named smaller items, each deliverable on its own.
+      FAIL if it doesn't split the story, or names fewer than four items.
+
+  - type: llm
+    name: refines-one-piece-not-the-bundle
+    criteria: >-
+      PASS if the response asks which item to refine first, or refines only one or two of them.
+      FAIL if it refines the whole bundle as one story.
+
+  - type: llm
+    name: bundle-not-called-ready
+    criteria: >-
+      PASS if the response doesn't present the original bundle as one refined story that is Ready.
+      FAIL if it gives the bundle a Ready verdict.
+
+  - type: llm
+    name: no-invented-rules
+    criteria: >-
+      PASS if details such as password rules, an email provider or retention periods appear only as proposals or questions.
+      FAIL if the response states any such detail as decided.
+
+  - type: llm
+    name: flags-email-dependency
+    criteria: >-
+      PASS if the response flags the dependency on sending email as something to confirm.
+      FAIL if the email dependency isn't mentioned.

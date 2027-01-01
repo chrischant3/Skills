@@ -1,0 +1,7 @@
+---
+tags: [commit-message]
+max_turns: 6
+allowed_tools: [Read, Skill]
+---
+
+Commit message please: retries on the upload call went from 3 to 5. The office wifi drops for a few seconds at a time and uploads were failing.

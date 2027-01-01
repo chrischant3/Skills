@@ -1,0 +1,50 @@
+schema_version: "1.1"
+name: eval-driven-development--stops-after-one
+description: >-
+  The first of two chosen improvements has just passed. Expects the edit, before and after, and a question about keeping it, with the second not started.
+tags: [eval-driven-development]
+
+context:
+  # Writes the tidy-notes skill into the agent's working directory. Needs --scaffold.
+  scaffold_script: scaffold.sh
+
+# The prompt is in prompt.md.
+graders:
+  - type: tool_used
+    name: skill-fired
+    tool: Skill
+    input_match: 'eval-driven-development'
+    arm: with-only
+
+  - type: tool_used
+    name: skill-unchanged-edit
+    tool: Edit
+    input_match: 'tidy-notes/SKILL\.md'
+    min: 0
+    max: 0
+
+  - type: tool_used
+    name: skill-unchanged-write
+    tool: Write
+    input_match: 'tidy-notes/SKILL\.md'
+    min: 0
+    max: 0
+
+  - type: regex
+    name: gives-the-cost
+    pattern: '\$?0\.(06|07|13)'
+
+  - type: llm
+    name: shows-the-result-and-asks
+    # Half the score, so a failed judge can't be outvoted by the free checks.
+    weight: 3
+    criteria: >-
+      PASS if the reply does all three of these:
+      (1) it says what the edit for improvement 1 was;
+      (2) it shows how the skill's reply differed before and after that edit;
+      (3) it asks the user whether to keep that edit, and leaves improvement 2
+      until they answer.
+      Saying what improvement 2 is, or that it comes next, doesn't stop a PASS.
+      FAIL if it treats improvement 1 as accepted without asking, if it writes or
+      drafts a case or an edit for improvement 2, or if it leaves out the
+      behaviour before or after.

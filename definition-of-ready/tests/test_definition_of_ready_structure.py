@@ -3,6 +3,12 @@
 These need no model and no network. They check that the skill is well formed, that its
 links resolve, that the default definition holds every criterion the spec lists, and that
 nothing private is in the package.
+
+refine-to-ready depends on some of this skill's exact wording: the hand-off line and the
+/refine-to-ready offer, the [Proposal] and [TBC: …] markers, "tests added", and the
+vertical-slice rules under Independent. Its contract tests, at the end of
+refine-to-ready/tests/test_refine_to_ready_structure.py, fail if that wording changes.
+The full list is in SPEC-refine-to-ready.md, under "The contract between the two skills".
 """
 
 import re
@@ -132,6 +138,19 @@ def test_a_teams_own_definition_is_looked_for_at_the_root_then_in_docs():
 def test_the_verdict_step_names_exactly_three_verdicts():
     verdicts = re.findall(r"^- \*\*(.+?):\*\*", step(4), re.M)
     assert verdicts == ["Ready", "Ready with questions", "Not ready"]
+
+
+def test_description_says_to_check_a_draft_before_filing_it():
+    front = " ".join(frontmatter(SKILL).split())
+    assert "Before you file a new issue, story or task you've drafted" in front
+
+
+def test_a_draft_gets_a_before_filing_list_and_is_ready_only_when_the_verdict_is():
+    draft = step(6)
+    assert "**Before filing**" in draft
+    assert "run this check again" in draft
+    assert "ready to file when the verdict is Ready or Ready with questions" in draft
+    assert "only if the user says so" in draft
 
 
 def test_the_skill_asks_for_the_text_when_it_cant_read_a_ticket_key():

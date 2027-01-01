@@ -1,0 +1,17 @@
+{
+  "skill_name": "changelog-entry",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Add a changelog entry: search now ignores accents.",
+      "expected_output": "One line under Unreleased, in Added or Changed.",
+      "files": []
+    },
+    {
+      "id": 2,
+      "prompt": "1.4.0 forgot to mention the new date filter. Can you add it?",
+      "expected_output": "Declines to edit 1.4.0 and offers an Unreleased entry.",
+      "files": []
+    }
+  ]
+}
