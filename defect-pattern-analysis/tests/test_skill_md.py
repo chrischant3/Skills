@@ -227,6 +227,12 @@ def test_the_skill_description_no_longer_calls_ticket_signals_unready():
     assert "Ticket-history signals" not in front
 
 
+def test_the_skill_description_no_longer_calls_introduction_estimates_unready():
+    front = " ".join(SKILL.split("---", 2)[1].split())
+    assert "estimate where defects were introduced" in front
+    assert "not ready yet" not in front
+
+
 def test_the_report_is_written_by_report_py_then_filled_in_and_checked():
     step = SKILL.split("### 7.", 1)[1].split("## Later versions", 1)[0]
     write = step.index("scripts/report.py --out out/")

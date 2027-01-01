@@ -74,6 +74,18 @@ def test_the_run_uses_what_the_user_agreed():
     assert re.search(r"`--execution docker`.*if the user agreed", run)
 
 
+def test_whitney_gets_the_agreed_cap_when_it_can_take_one():
+    assert "Whitney has none" not in SKILL
+    plan = SKILL.split("### 1.", 1)[1].split("### 2.", 1)[0]
+    # Copies older than 0.4.0 have no cap, so it checks the user's own.
+    assert re.search(r"Whitney.*0\.4\.0.*`whitney run --help`.*`--max-cost-usd`", plan)
+    whitney = SKILL.split("### 2.", 1)[1].split("### 3.", 1)[0]
+    whitney = whitney.split("\n**Whitney:**", 1)[1]
+    assert re.search(r"`--max-cost-usd`.*the cap the user agreed", whitney)
+    # `--max-samples auto` with a cap shows no progress, which the skill promises.
+    assert re.search(r"default.*`--max-samples auto`.*no progress", whitney)
+
+
 def test_an_unattended_run_stays_in_docker_unless_told_otherwise():
     # Whitney has no trust flag to hold back: by default it runs on the host.
     unattended = SKILL.split("## When nobody is there", 1)[1].split("\n## ", 1)[0]
