@@ -4,7 +4,7 @@ Module id: `change-scope` · Depends on: — · Status: draft — awaiting revie
 
 ## Objective
 
-Every other module needs the same answer first: *what changed?* `change-scope` turns a user's target into one normalized **change set** so impact-analysis, complexity-review, test-reviewer, and mutation-tester never parse diffs themselves or disagree about scope.
+Every other module needs the same answer first: *what changed?* `change-scope` turns a user's target into one normalized **change set** so the test lead, every code review session and `impact-analysis` never parse diffs themselves or disagree about scope. (Written for the earlier Testzilla code review design; the modules it named are mapped to their replacements in [CAPABILITY-MAP.md](CAPABILITY-MAP.md).)
 
 **Acceptance criteria**
 - Given each supported target form, produces a change set matching the contract below.
@@ -52,20 +52,20 @@ The provider contract that downstream modules depend on. Additive changes only o
 ## Implementation Shape
 
 - `skills/change-scope/SKILL.md` — when/how to resolve a target; how to present scope to the user.
-- `skills/change-scope/scripts/change-set.js` — Node 24, no deps. Pure functions (`parseUnifiedDiff`, `classifyRole`, `detectLanguage`) plus a CLI that shells to `git`/`gh` and prints the JSON.
+- `skills/change-scope/scripts/change_set.py` — Python 3.10 or later, standard library only. Pure functions (`parse_unified_diff`, `classify_role`, `detect_language`) plus a CLI that shells to `git`/`gh` and prints the JSON.
 
 ## Commands
 
 ```
-node skills/change-scope/scripts/change-set.js [target]     # prints change set JSON
-node --test skills/change-scope/scripts/change-set.test.js
+python3 skills/change-scope/scripts/change_set.py [target]   # prints change set JSON
+python3 -m pytest tests/test_change_set.py
 ```
 
 ## Testing Strategy
 
-- **Unit (`node --test`):** diff parsing (add/modify/delete/rename, multiple hunks, no-newline-at-EOF, binary markers), role classification table, language detection.
+- **Unit (pytest):** diff parsing (add/modify/delete/rename, multiple hunks, no-newline-at-EOF, binary markers), role classification table, language detection.
 - **Integration:** each test builds a throwaway git repo in a temp dir and exercises every target kind except PR; PR resolution is tested with `gh` output captured as fixtures.
-- **Evals:** `evals/cases/change-scope.json` — ≥3 positive, ≥2 negative triggers, 1 behavioral eval.
+- **Evals:** in the repository's `evals/` folder, as the other skills' are, built with `eval-driven-development`: cases for when the skill is and isn't used, and one behavioural case.
 
 ## Boundaries
 
@@ -80,6 +80,8 @@ node --test skills/change-scope/scripts/change-set.test.js
 3. Missing `gh`, unknown ref, or non-git directory each yield a specific actionable error, exit non-zero, and no partial JSON.
 
 ## Resolved Decisions
+
+- Python, not Node (2026-11-12), to match the rest of Testzilla and the repository.
 
 - Tracked files only; untracked files are never reviewed, only counted.
 - Never `git fetch` — an unavailable base ref is an error with instructions.

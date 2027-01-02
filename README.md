@@ -94,7 +94,6 @@ The pre-push hook then runs ruff and the tests before any push to `main`. It use
 
 - **Formatter drift.** A different ruff version can format code differently, so CI and your machine disagree. Install from `requirements-dev.txt` rather than a global ruff.
 - **Pin to users, not to your machine.** Testing on a newer Python than `.python-version` lets features slip in that users on 3.10 can't run.
-- **A second toolchain is coming.** Testzilla (specs in `SPEC.md`) is planned in Node. When its code lands, it needs an `.nvmrc`, Node steps in the same `Tests` job (so the required check name stays the same), and a row in the table above.
 
 **Working with Claude Code:** `.claude/settings.json` pins the agent-skills plugin and wires in a git workflow gate (`.claude/hooks/git-workflow-gate.sh`, which needs `jq`). The agent commits on feature branches, pushes over SSH and opens pull requests after a pre-PR review; by policy only the maintainer merges (the gate and deny rules hold that line; they are a guard, not a boundary). Install the plugin once per machine with `claude plugin install agent-skills@addy-agent-skills --scope project`.
 

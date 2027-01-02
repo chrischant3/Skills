@@ -6,7 +6,7 @@ This project builds AI skills that can be shared publicly. Each skill packages a
 
 Skills currently in this project:
 
-- **Testzilla** (specs in `SPEC.md`, `SPEC-change-scope.md` and `CAPABILITY-MAP.md`): a code review Claude Code plugin that assesses complexity, reviews the tests' code, analyses a diff or PR, uncovers code that could be affected by the code changes, and assesses the test coverage of any impacted code.
+- **Testzilla** (`testzilla/`, design in `SPEC-testzilla.md` and `CAPABILITY-MAP.md`): not ready to use yet. A test lead agent will run persona-driven testing sessions, check for itself what they find, and write one report. So far it has the script that checks a run and writes its report (`SPEC-findings-contract.md`).
 - **requirements-to-tests** (`requirements-to-tests/`): reads a requirements document and produces a traceable analysis of requirements, ambiguities, missing requirements and test scenarios.
 - **definition-of-ready** (`definition-of-ready/`, spec in `SPEC-definition-of-ready.md`): judges whether a story, requirement, spec or ticket is ready to start, against the team's own definition or a default built on INVEST. It reports what's missing and doesn't edit the item.
 - **refine-to-ready** (`refine-to-ready/`, spec in `SPEC-refine-to-ready.md`): refines a story, spec or GitHub Issue until it meets the definition of ready. It works in a loop with `definition-of-ready`: that skill judges the item and this one fixes the gaps, then hands the revised item back to be judged again. Its tests check exact wording in `definition-of-ready` (the contract is listed in `SPEC-refine-to-ready.md`), so change the two skills together.
@@ -17,7 +17,6 @@ Skills currently in this project:
 - **eval-driven-development** (`eval-driven-development/`, spec in `SPEC-eval-driven-development.md`): builds or changes a skill, prompt or rules file eval-first: write the cases, see them fail, make the change, then gate on the suite and a no-skill baseline.
 - **eval-skill** (`eval-skill/`, spec in `SPEC-eval-skill.md`): assesses a skill on two models the user picks and reports what could be improved. It uses rules-audit for its audit, and eval-driven-development for the eval commands and to make improvements, so check it when you change either.
 - **verifier** (`verifier/`): checks claims about finished work and writes an evidence-backed Pass, Fail or Inconclusive verdict. It advises and never blocks a merge.
-- **Exploratory Test Session Orchestrator** (`test-orchestrator/`, specs in `SPEC.md` and `CAPABILITY-MAP.md`): a test lead agent runs persona-driven exploratory testing sessions against a web app, an API or a requirement, independently verifies what the sessions find, and produces a consolidated report of confirmed defects, observations and unconfirmed findings.
 
 ## Primary Users
 
@@ -34,11 +33,6 @@ Skills are language and framework agnostic.
 ## Anatomy of a Skill
 
 We follow the example set by agent-skills. See `docs/skill-anatomy.md`.
-
-Testzilla includes these agents:
-
-- **Test Reviewer:** reviews the tests in a diff, PR, or repo, and reports anything that doesn't follow good test automation standards.
-- **Mutation Tester:** runs mutation tests on a diff, PR, or repo, and produces a report on the quality of each test it reviewed.
 
 ## Deployment Target
 

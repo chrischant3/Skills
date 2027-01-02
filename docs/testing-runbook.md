@@ -8,7 +8,7 @@ Departures from the quality rules in the engineering standards. An undocumented 
 
 | Rule | Where | Why | What covers the risk instead | Revisit |
 | --- | --- | --- | --- | --- |
-| 10 (90% coverage) | The whole repo: 85.77% measured on 2026-11-12, gated at 85% in CI | CI arrived after the code | Every script not listed in the next rows is at 80% or more | Raise `--cov-fail-under` each time a file below gains tests; aim for 90 |
+| 10 (90% coverage) | The whole repo: 89% measured on 2027-01-02, gated at 85% in CI | CI arrived after the code | Every script not listed in the next rows is at 80% or more | Raise `--cov-fail-under` each time a file below gains tests; aim for 90 |
 | 10 | `requirements-to-tests/evals/grade.py` (0%), `requirements-to-tests/evals/make_fixtures.py` (54%) | Eval tooling, run by hand, not shipped to users | Nothing automated for `grade.py`; `make_fixtures.py` is partly covered by `tests/test_make_fixtures.py`. Accepted | When the evals run in CI |
 | 10 | `verifier/scripts/check_verdict.py` (0% measured) | Its tests run it as a subprocess, which coverage doesn't follow by default | `verifier/tests/test_check_verdict.py` exercises it end to end | Turn on coverage's subprocess patching, then raise the floor |
 | 10 | `defect-pattern-analysis/scripts/rest_transport.py` (56%) | Thin HTTP wrapper; the untested lines are the live network calls | Callers are tested with fake transports. Accepted | When the wrapper grows logic of its own |
@@ -24,6 +24,7 @@ Each skill's deterministic pipeline, run on synthetic fixtures. No test calls a 
 | Defect pattern analysis: raw Jira fixtures through to suppressed counts and a checked report (no SCM linking) | `defect-pattern-analysis/tests/test_pipeline.py` | Yes, `Core journey tests` step |
 | Requirements to tests: extract a PDF, DOCX, XLSX or text document, then build the traceable outputs | `requirements-to-tests/tests/test_extract.py`, `requirements-to-tests/tests/test_build_outputs.py` | Yes, `Core journey tests` step |
 | Verifier: check a verdict file against the format | `verifier/tests/test_check_verdict.py` | Yes, `Core journey tests` step |
+| Testzilla: a finished run folder through to its checked report | `testzilla/tests/test_findings.py` | Yes, `Core journey tests` step |
 
 SCM linking in defect-pattern-analysis is covered by its unit tests (`test_link_scm.py`, `test_scm_*.py`), not by a journey, and so is the SZZ introduction estimate (`test_szz.py`, which builds throwaway git repos with known commit dates; it needs `git` on the path). The report's layout and each `--check` rule are covered by `test_report.py`. `rules-audit` is Markdown only. `rules-audit/tests/test_skill_package.py` checks in CI that the files an agent loads are well formed: links resolve, code fences close, rubric IDs exist, tables are not ragged. Its behaviour is covered by its model evals (see Exceptions).
 
@@ -31,11 +32,11 @@ SCM linking in defect-pattern-analysis is covered by its unit tests (`test_link_
 
 **Prerequisites:** a Python 3.10 virtual environment, activated (`python3.10 -m venv .venv && . .venv/bin/activate`), then `pip install -r requirements-dev.txt`, and poppler's `pdftotext` on PATH (`brew install poppler` or `apt-get install poppler-utils`). Without `pdftotext` or `fpdf2` the PDF tests are skipped, not failed.
 
-**Unit tests:** `python -m pytest` — expected: about 1630 passed, exit 0.
+**Unit tests:** `python -m pytest` — expected: about 2010 passed, exit 0.
 
-**Coverage:** `python -m pytest --cov=defect-pattern-analysis/scripts --cov=requirements-to-tests/scripts --cov=requirements-to-tests/evals --cov=verifier/scripts --cov-report=term-missing --cov-fail-under=85` — expected: 85.77% or more, exit 0.
+**Coverage:** `python -m pytest --cov=defect-pattern-analysis/scripts --cov=requirements-to-tests/scripts --cov=requirements-to-tests/evals --cov=verifier/scripts --cov=rules-audit/scripts --cov=testzilla/scripts --cov=evals-triggering --cov=evals-single-skill --cov-report=term-missing --cov-fail-under=85` — expected: 89%, exit 0.
 
-**Core journeys:** `python -m pytest defect-pattern-analysis/tests/test_pipeline.py requirements-to-tests/tests/test_extract.py requirements-to-tests/tests/test_build_outputs.py verifier/tests/test_check_verdict.py` — expected: 107 passed, exit 0.
+**Core journeys:** `python -m pytest defect-pattern-analysis/tests/test_pipeline.py requirements-to-tests/tests/test_extract.py requirements-to-tests/tests/test_build_outputs.py verifier/tests/test_check_verdict.py rules-audit/tests/test_scan_instructions.py testzilla/tests/test_findings.py` — expected: about 510 passed, exit 0.
 
 **Lint and format:** `ruff check . && ruff format --check .` — expected: no errors, exit 0.
 
