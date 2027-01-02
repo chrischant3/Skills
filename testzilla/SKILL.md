@@ -84,7 +84,7 @@ python3 <skill>/scripts/findings.py check-session <run>/sessions/<session>.json
 
 If that reports errors, send them back to the session to fix, once. If it still fails, record the session as `failed`.
 
-If a command is blocked, in a session or in your own work, don't try another way round. Tell the user what was blocked and why, and ask whether to go on. Some permission modes do this once a reply has tried to instruct an AI.
+If a command is blocked, in a session or in your own work, and the message says how to write it instead, write it that way. Otherwise don't try another way round. Tell the user what was blocked and why, and ask whether to go on. Some permission modes do this once a reply has tried to instruct an AI.
 
 ### 4. Reproduce everything yourself
 

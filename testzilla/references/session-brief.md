@@ -25,7 +25,7 @@ Limits:
 4. **Send at most 60 requests, every one with `call`**, which counts them and refuses the next one. Stop sooner if you've covered the charter.
 5. **Another tester is using the same accounts at the same time.** Work on records you made yourself, and put account settings back as soon as you've seen what changing them does. If something odd could be the other tester's doing, try it again with a new record before you report it. Keep your last few requests for undoing what you made, where the API allows it.
 6. **Read only the documentation, the format file and your persona.** Don't look at other sessions' files.
-7. **If one of your commands is blocked, leave it.** Don't reword it, split it up or try another way round. Record what you've found so far, with `stopped_because` set to `blocked`, and say in `notes` what you didn't cover.
+7. **If one of your commands is blocked, leave it**, unless the message says how to write it instead. Don't reword it, split it up or try another way round. Record what you've found so far, with `stopped_because` set to `blocked`, and say in `notes` what you didn't cover.
 
 Send requests from Python scripts in your evidence folder. `call` prints what was sent and what came back, with logins hidden, and works from several threads at once:
 

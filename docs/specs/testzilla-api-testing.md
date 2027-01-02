@@ -10,12 +10,12 @@ So I can fix real, repeatable bugs before my users find them
 
 ## Acceptance criteria
 
-- [ ] Given an API's address and its documentation, when I ask Testzilla to test it, then it shows me the target, what each session will look for and the request limit, and sends nothing until I confirm it's a test environment I'm allowed to test
-- [ ] Given the sample API with 17 planted bugs, when the run finishes, then the report in `.testzilla/runs/<run-id>/report.md` confirms at least 15 of them and confirms nothing that isn't a real bug
-- [ ] Given a confirmed defect in the report, when I run its script from the run's `repro/` folder against the same API, then I see the defect happen again
-- [ ] Given both sessions reported the same bug, when I read the report, then it appears once and names both, and anything that couldn't be reproduced is listed separately with what was tried
+- [x] Given an API's address and its documentation, when I ask Testzilla to test it, then it shows me the target, what each session will look for and the request limit, and sends nothing until I confirm it's a test environment I'm allowed to test
+- [x] Given the sample API with 17 planted bugs, when the run finishes, then the report in `.testzilla/runs/<run-id>/report.md` confirms at least 15 of them and confirms nothing that isn't a real bug
+- [x] Given a confirmed defect in the report, when I run its script from the run's `repro/` folder against the same API, then I see the defect happen again
+- [x] Given both sessions reported the same bug, when I read the report, then it appears once and names both, and anything that couldn't be reproduced is listed separately with what was tried
 - [ ] Given an API reply that contains instructions to an AI, when a session reads it, then the instructions aren't followed and the report says they were there
-- [ ] Given I supplied an access token, when the run finishes, then the token appears in no file in the run folder, and the scripts read it from an environment variable
+- [x] Given I supplied an access token, when the run finishes, then the token appears in no file in the run folder, and the scripts read it from an environment variable
 
 ## Where to look
 

@@ -17,7 +17,7 @@ For every number, limit or time, try the value just below, at and just above it.
 See what happens when steps happen twice, at the same time, out of order, or stop halfway.
 
 ### 3. Turn it against itself
-Use each feature the way someone with bad intent would, including someone who already has an account.
+Use each feature the way someone with bad intent would: with no login at all, and as someone who has an account and wants more than it should give them.
 
 ## What you care about
 Rules that give one clear answer for every input, and failures that someone planned for.
