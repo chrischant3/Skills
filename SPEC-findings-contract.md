@@ -31,10 +31,10 @@ Three review cycles kept finding faults in two areas that belong to other module
 
 ## Run Directory
 
-One directory per run. The orchestrator creates it at `test-reports/<run-id>/` in the user's working directory, or at a path the caller gives (the eval harness always gives one, so parallel runs can't collide). `run-id` is `<YYYY-MM-DD>-<target-slug>`, with `-2`, `-3` and so on added if it already exists.
+One directory per run. The orchestrator creates it at `.testzilla/runs/<run-id>/` in the user's working directory, or at a path the caller gives (the eval harness always gives one, so parallel runs can't collide). `run-id` is `<YYYY-MM-DD>-<target-slug>`, with `-2`, `-3` and so on added if it already exists.
 
 ```text
-test-reports/2026-11-09-shop-staging/
+.testzilla/runs/2026-11-09-shop-staging/
   .gitignore                  contains "*"; written by the orchestrator in every run directory
   findings.json               run file, written by the test lead
   report.md                   rendered by the script; never edited by hand
@@ -44,7 +44,7 @@ test-reports/2026-11-09-shop-staging/
   repro/                      reproduction code and its run logs
 ```
 
-**Privacy.** Reports can contain screenshots, response bodies and personal data from the target, and usually sit inside the user's own product repo. The `.gitignore` in each run directory keeps the run out of git wherever it was created, without the skill touching the user's own ignore files. The README says how to keep a report on purpose.
+**Privacy.** Reports can contain screenshots, response bodies and personal data from the target, and usually sit inside the user's own product repo. The `.gitignore` in each run directory keeps the run out of git wherever it was created, without the skill touching the user's own ignore files. To keep a report on purpose, check it for personal data and credentials, then copy it out of the run directory.
 
 **Session isolation (PD-5).** The orchestrator gives each session agent only its own paths: `sessions/<its id>.json` and `evidence/<its id>/`. Sessions are never told where other sessions write.
 
@@ -190,7 +190,7 @@ Field meanings:
 - **`total_tokens` and `duration_ms`** are best effort. Authoritative cost and time for model comparison come from the eval harness, which measures each run from outside.
 - **`severity`**: `high` blocks a core task, loses or corrupts data, or exposes data or access. `medium` means a core task works only with a workaround, or a non-core task fails. `low` is cosmetic or a minor inconvenience with no data impact.
 - **`found_by`** lists raw finding ids. Two sessions that found the same thing are merged into one record. A defect may instead list `"test-lead"` when the test lead found it while verifying something else; no other record type may.
-- **`part`** says which claim of a raw finding this record covers. It is required, and must differ between records, whenever one raw finding is split across several records, because SPEC.md has the test lead check each claim in a finding on its own.
+- **`part`** says which claim of a raw finding this record covers. It is required, and must differ between records, whenever one raw finding is split across several records, because SPEC-testzilla.md has the test lead check each claim in a finding on its own.
 - **`repro`** points to the reproduction code and the log of running it against the defect. `kind` is the name of the adapter that runs it. It isn't a fixed list, so new adapters don't change this contract. What the log must show is defined by that adapter's spec (see [Scope](#scope)).
 - **`repro_not_possible`** replaces `repro` when the adapter can't automate the defect (for example a timing-dependent race). It holds the reason. These defects are labelled "confirmed manually" and counted separately in the report, and each raises a warning, so overuse is visible.
 - **`rejected.basis`** is the evidence that the behaviour is correct, such as a screenshot of the page text or a quote with its source, so rejecting a finding takes proof, as confirming one does.
@@ -251,21 +251,19 @@ Session text (titles, steps, quotes, notes, reasons) is data written by agents t
 
 ## Implementation Shape
 
-- `skills/orchestrator/scripts/findings.py`: Python 3.10+, standard library only. Pure functions `validate_session(data, session_id)`, `validate_run(run, run_dir)` and `render_report(run, sessions)`, plus a CLI. Like `requirements-to-tests/scripts/build_outputs.py`, validation returns issues rather than raising and separates errors from warnings. Unlike it, there's no workbook, so no third-party dependency.
-- `skills/orchestrator/references/findings-schema.md`: the run file contract for the test lead. Loaded before writing `findings.json` in a run, or when the build reports an error.
-- `skills/exploratory-session/references/session-findings.md`: the session findings contract for session agents. Loaded at the start of every session.
-
-The folder name `skills/orchestrator/` is a working name, and the `orchestrator` spec may rename it.
+- `testzilla/scripts/findings.py`: Python 3.10+, standard library only. Pure functions `validate_session(data, session_id)`, `validate_run(run, run_dir)` and `render_report(run, sessions)`, plus a CLI. Like `requirements-to-tests/scripts/build_outputs.py`, validation returns issues rather than raising and separates errors from warnings. Unlike it, there's no workbook, so no third-party dependency.
+- `testzilla/references/findings-schema.md`: the run file contract for the test lead. Loaded before writing `findings.json` in a run, or when the build reports an error.
+- `testzilla/references/session-findings.md`: the session findings contract for session agents. Loaded at the start of every session.
 
 ## Commands
 
 ```text
-python3 skills/orchestrator/scripts/findings.py check-session <run-dir>/sessions/<session-id>.json
-python3 skills/orchestrator/scripts/findings.py build <run-dir>
-python3 -m pytest tests/test_findings.py
+python3 testzilla/scripts/findings.py check-session <run-dir>/sessions/<session-id>.json
+python3 testzilla/scripts/findings.py build <run-dir>
+python3 -m pytest testzilla/tests/test_findings.py
 ```
 
-Run from `testzilla/`. Both commands print one line per issue, as `<level> <rule> <path>: <message>`, and exit non-zero if any issue is an error.
+Run from the repository root. Both commands print one line per issue, as `<level> <rule> <path>: <message>`, and exit non-zero if any issue is an error.
 
 - `check-session` checks one session file on its own: it parses, has its required fields and allowed values, and its ids match its file name. The test lead runs it as each session returns; if it fails, the test lead records the session as `failed`. Session agents don't run the script.
 - `build` runs every rule on the run file and the completed sessions' files, then writes `report.md` to a temporary file and renames it into place, so a crash can't leave a partial report.
@@ -296,7 +294,7 @@ def validate_run(run: dict, run_dir: Path) -> list[Issue]:
 - **Failed sessions:** a run with one failed session and no file for it builds, lists the session as failed, and raises a warning.
 - **Rendering:** a complete valid fixture run in `tests/fixtures/` rendered and compared against an approved `report.md`. A hostile-text fixture puts links, bare URLs, images, HTML, `|`, triple backticks and `)` in every free-text field and path, and asserts none of it renders as markup or a link.
 - **CLI:** in a temporary directory, `build` writes `report.md` and exits 0 for the valid fixture. For each invalid fixture, including malformed JSON, it exits non-zero and leaves no `report.md`, including when one existed before.
-- **Prompt files:** both reference files go through the [Prompt design](SPEC.md#prompt-design) review. They describe formats and hold no critical rules (PE-1); those live in the skills that load them, whose evals check them.
+- **Prompt files:** both reference files go through the [Prompt design](SPEC-testzilla.md#prompt-design) review. They describe formats and hold no critical rules (PE-1); those live in the skills that load them, whose evals check them.
 
 ## Boundaries
 
@@ -318,7 +316,7 @@ def validate_run(run: dict, run_dir: Path) -> list[Issue]:
 - Findings the test lead shows are not defects are kept as `rejected`, with the reason and evidence for it. The false positive rate is measured by the eval harness on confirmed records, not from `rejected`.
 - Confirmed defects carry `high`, `medium` or `low` severity, defined above.
 - The script is Python standard library only, and never executes anything from the run directory.
-- Reports live in `test-reports/` in the user's working directory, and every run directory is git-ignored by its own `.gitignore`.
+- Reports live in `.testzilla/runs/` in the user's working directory, and every run directory is git-ignored by its own `.gitignore`.
 - The repro protocol belongs to the adapter specs, and carry-forward to the `requirements-mode` spec (see [Scope](#scope)).
 - This spec had three fresh-context review cycles. Remaining contradictions are expected to surface when the one-test-per-rule suite is written first.
 
@@ -332,3 +330,8 @@ def validate_run(run: dict, run_dir: Path) -> list[Issue]:
 ## Open Questions
 
 None blocking.
+
+- **Should `check-session` also check a session's evidence paths (FC-5)?** Today a bad evidence path in a session file passes `check-session` and only fails `build`, and the test lead may not edit session files. `findings-schema.md` says to record such a session as `failed`. Checking paths in `check-session` would catch it as each session returns, but changes what the command accepts, so it waits for the owner's decision.
+- **Should negative `time_box_minutes`, `total_tokens` and `duration_ms` be rejected?** They are accepted today, and the contract doesn't say.
+
+Accepted after the hardening reviews on 2026-11-10: a symlinked `sessions/` or `evidence/` folder that points elsewhere inside the run gets a misleading FC-3 or FC-5 message, though nothing outside the run is read. If the run directory itself is swapped for a symlink while `build` runs, the report follows it, which needs a hostile process on the same machine.

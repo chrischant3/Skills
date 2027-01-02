@@ -1,6 +1,6 @@
 # Session findings format
 
-Load this at the start of every session, before you record anything. It describes the one file a session returns: what goes in it, where it goes, and how each kind of finding is written. The `exploratory-session` skill says how to run the session; this file only describes the format.
+Load this at the start of every session, before you record anything. It describes the one file a session returns: what goes in it, where it goes, and how each kind of finding is written. Your session brief says how to run the session; this file only describes the format.
 
 Your file is read as it is, without a summary in between, and each finding is checked against its evidence. A finding you don't record here doesn't reach the report.
 

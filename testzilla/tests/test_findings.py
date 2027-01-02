@@ -1733,11 +1733,9 @@ def test_markup_checker_catches_unescaped_text(unsafe):
 
 # --- Reference files stay in step with the script ----------------------------
 
-SKILLS = Path(__file__).resolve().parent.parent / "skills"
-SESSION_REFERENCE = (
-    SKILLS / "exploratory-session" / "references" / "session-findings.md"
-)
-RUN_REFERENCE = SKILLS / "orchestrator" / "references" / "findings-schema.md"
+REFERENCES = Path(__file__).resolve().parent.parent / "references"
+SESSION_REFERENCE = REFERENCES / "session-findings.md"
+RUN_REFERENCE = REFERENCES / "findings-schema.md"
 # Rules about a run file's own shape. The rest need session files, evidence or inputs on disk.
 SHAPE_RULES = {"FC-0", "FC-1", "FC-2", "FC-6", "FC-8"}
 

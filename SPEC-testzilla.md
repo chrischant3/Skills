@@ -95,7 +95,7 @@ Follow the `exploratory-session` skill. It sets the safety limits and the format
 - **Do not invoke from another persona.**
 ```
 
-- **Frontmatter** holds `name`, `description`, `targets`, and optionally `model` and `tools`. `targets` lists the target types the persona suits (`code`, `browser`, `api`, `requirement`); it is our own field, and checking that hosts ignore it is part of building the template. The description says who the persona is, when to use it and when not to. Together these are all the orchestrator reads when selecting (PD-6). The full rules are in [SPEC-persona-template.md](SPEC-persona-template.md).
+- **Frontmatter** holds `name`, `description`, `targets`, and optionally `model` and `tools`. `targets` lists the target types the persona suits (`code`, `browser`, `api`, `requirement`); it is our own field, and checking that hosts ignore it is part of building the template. The description says who the persona is, when to use it and when not to. Together these are all the orchestrator reads when selecting (PD-6). The full rules were written and built, then held back until users can add their own personas (see [CAPABILITY-MAP.md](CAPABILITY-MAP.md)).
 - **Output Format** points to the shared findings format rather than restating it (PE-4), so every persona keeps a single output format.
 - **Rules** are this persona's own. The safety limits shared by every session sit at the top of the exploratory session skill (PE-1), not in each persona.
 - **Composition** closes every file, as in agent-skills.

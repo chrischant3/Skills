@@ -1,8 +1,8 @@
-> **Superseded (2026-11-12).** This plan was written for a Node implementation of `change-scope` before Testzilla merged with the orchestrator. `change-scope` is now Python; its new tasks will be in [../plan.md](../plan.md). Kept for its task breakdown, which still applies.
+> **Superseded (2026-11-12).** This plan was written for a Node implementation of `change-scope` before Testzilla merged with the orchestrator. `change-scope` is now planned in Python. Kept for its task breakdown, which still applies.
 
 # Implementation Plan: change-scope (Testzilla)
 
-Specs: [SPEC.md](../../SPEC.md), [SPEC-change-scope.md](../../SPEC-change-scope.md) · Map: [CAPABILITY-MAP.md](../../CAPABILITY-MAP.md)
+Specs: [SPEC-testzilla.md](../../SPEC-testzilla.md), [SPEC-change-scope.md](../../SPEC-change-scope.md) · Map: [CAPABILITY-MAP.md](../../CAPABILITY-MAP.md)
 
 ## Overview
 

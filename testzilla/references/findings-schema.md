@@ -15,7 +15,7 @@ Load this before you write `findings.json` for a run, and again whenever `findin
 ## Run directory
 
 ```text
-test-reports/<run-id>/
+.testzilla/runs/<run-id>/
   .gitignore                  contains "*", so evidence with personal data isn't committed
   findings.json               the run file: you write this
   report.md                   written by the build; never edit it, because the next build replaces it
@@ -262,11 +262,11 @@ Errors stop the build: it writes no report and removes an earlier one. Warnings 
 
 ## Commands
 
-Run the script by its full path, from the user's working directory, and give the run directory relative to that directory or as an absolute path. `<plugin>` below is the folder this skill is installed in.
+Run the script by its full path, from the user's working directory, and give the run directory relative to that directory or as an absolute path. `<skill>` below is the folder that holds this skill's `SKILL.md`.
 
 ```text
-python3 <plugin>/skills/orchestrator/scripts/findings.py check-session test-reports/<run-id>/sessions/<session-id>.json
-python3 <plugin>/skills/orchestrator/scripts/findings.py build test-reports/<run-id>
+python3 <skill>/scripts/findings.py check-session .testzilla/runs/<run-id>/sessions/<session-id>.json
+python3 <skill>/scripts/findings.py build .testzilla/runs/<run-id>
 ```
 
 Run `check-session` as each session returns; if it fails, record that session as `failed`. Run `build` once `findings.json` is written. Each issue is printed as `<level> <rule> <path>: <message>`, where the path is the JSON path of the fault, prefixed with the file name for faults inside a session file.

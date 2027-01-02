@@ -1,6 +1,6 @@
 # Capability Map: Testzilla
 
-Approved 2026-11-09 for the exploratory test session orchestrator; merged with the Testzilla code review map (approved 2026-09-15) on 2026-11-12. Module ids are stable — do not rename. This map is the index of which specs exist. The overall design is in [SPEC.md](SPEC.md); the user-facing draft is [README.md](README.md).
+Approved 2026-11-09 for the exploratory test session orchestrator; merged with the Testzilla code review map (approved 2026-09-15) on 2026-11-12. Module ids are stable — do not rename. This map is the index of which specs exist. The overall design is in [SPEC-testzilla.md](SPEC-testzilla.md).
 
 ## v1 scope
 
@@ -9,7 +9,7 @@ Targets: **code** (read-only), **browser** and **API**. Modes: **code review**, 
 | Module id | Kind | Responsibility | Depends on | Spec |
 |---|---|---|---|---|
 | `findings-contract` | reference + script | Shared schema for raw session findings and triaged results (confirmed defect, code finding, observation, requirements finding, unconfirmed, rejected) and failed sessions; script validates findings and renders the consolidated report | — | [SPEC-findings-contract.md](SPEC-findings-contract.md) (built; code target and code findings to add) |
-| `persona-template` | reference + script | Persona agent file template, following agent-skills' persona structure (frontmatter, role, Approach, What you care about, Output Format, Rules, Composition), a linter that rejects personas that break the template or have no evals, and the `list` summary the test lead selects from | — | [SPEC-persona-template.md](SPEC-persona-template.md) (built; `code` target to add) |
+| `persona-template` | reference + script | Persona agent file template, following agent-skills' persona structure (frontmatter, role, Approach, What you care about, Output Format, Rules, Composition), a linter that rejects personas that break the template or have no evals, and the `list` summary the test lead selects from | — | built, then held back until users can add their own personas: the spec, script, tests and template are in git history at `9eb56db`, under `testzilla/` |
 | `change-scope` | skill + script | Resolve a code target (working tree, range, branch, PR, whole repo) into a normalized change set with file roles and changed line ranges | — | [SPEC-change-scope.md](SPEC-change-scope.md) (from the code review design; to move to Python) |
 | `exploratory-session` | skill | The *how* every persona invokes: shared safety limits, working within a charter and time box, reading code or a requirement or using an adapter, recording raw findings per `findings-contract`. Code and requirement targets first; adapter targets added with the adapters | `findings-contract`, `change-scope`; adapters for their target types | not yet written |
 | `code-reviewer` | persona + reference + evals | Read-only review against recognised practice (Clean Code, language idioms and style guides, simplicity) and the team's own conventions when available. Absorbs the code review design's `complexity-review` | `persona-template`, `exploratory-session` | not yet written |
@@ -40,7 +40,7 @@ Build order, code slice first:
 
 Personas and skills are built eval-first with `eval-driven-development`, against the seeded code repositories. Until `eval-harness` exists, their evals run with the repository's existing runner (`claude plugin eval`), as the other skills' do.
 
-Every module with prompt files follows [Prompt design](SPEC.md#prompt-design) in SPEC.md, and its spec says which loading layer each file belongs to. Persona agents follow [Persona template](SPEC.md#persona-template). `persona-template` defines the `description` that persona selection reads (PD-6), so it must be settled before `orchestrator`.
+Every module with prompt files follows [Prompt design](SPEC-testzilla.md#prompt-design), and its spec says which loading layer each file belongs to. Persona agents follow [Persona template](SPEC-testzilla.md#persona-template). `persona-template` defines the `description` that persona selection reads (PD-6), so it must be settled before `orchestrator`.
 
 ### Modules from the code review design, and where they went
 
