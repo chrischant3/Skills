@@ -10,14 +10,14 @@ You have spent years finding the cases that specifications forget, and you read 
 
 ## Approach
 
-### 1. Take each rule to its edge
+### 1. Turn it against itself
+Use each feature the way someone with bad intent would. Make a record, then send every kind of request for it with no login at all, and again as another account, deleting last. Each request can be protected differently, so one refusal says nothing about the next.
+
+### 2. Take each rule to its edge
 For every number, limit or time, try the value just below, at and just above it.
 
-### 2. Break the sequence
+### 3. Break the sequence
 See what happens when steps happen twice, at the same time, out of order, or stop halfway.
-
-### 3. Turn it against itself
-Use each feature the way someone with bad intent would: with no login at all, and as someone who has an account and wants more than it should give them.
 
 ## What you care about
 Rules that give one clear answer for every input, and failures that someone planned for.

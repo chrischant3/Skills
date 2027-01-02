@@ -276,7 +276,22 @@ def test_the_proof_shows_whose_login_was_used(run_dir, target):
     out = python(path, url=target, TESTZILLA_TOKEN_2="other-token").stdout
     assert "> GET /a\n> Authorization: Bearer <TESTZILLA_TOKEN>\n<" in out
     assert "> GET /b\n> Authorization: Bearer <TESTZILLA_TOKEN_2>\n<" in out
-    assert "> POST /c x=1\n> Content-Type: application/json\n<" in out
+    assert (
+        "> POST /c x=1\n> (sent with no login)\n> Content-Type: application/json" in out
+    )
+
+
+def test_a_login_in_another_header_is_not_called_no_login(run_dir, target):
+    path = script(
+        run_dir,
+        "key = secret('TESTZILLA_TOKEN')\n"
+        "call('GET', '/a', token=None, headers={'x-api-key': key})\n"
+        "call('GET', '/b', token=None, headers={'X-Shop': key})\n"
+        "call('GET', '/c', token=None, headers={'X-Shop': 'north'})\nverdict(True, 'x')",
+    )
+    out = python(path, url=target).stdout
+    assert out.count("(sent with no login)") == 1
+    assert "> GET /c\n> (sent with no login)\n> X-Shop: north" in out
 
 
 def test_a_hash_in_a_search_is_sent_rather_than_dropped(run_dir, target):

@@ -190,9 +190,9 @@ def mask(text: str) -> str:
     return text
 
 
-def _show(mark: str, first: str, headers=()) -> None:
+def _show(mark: str, *parts: str) -> None:
     lines = []
-    for text in (first, *(f"{name}: {value}" for name, value in headers)):
+    for text in parts:
         text = mask(text)
         if len(text) > LONGEST_SHOWN:
             text = (
@@ -265,7 +265,12 @@ def _send(method, path, body, token, headers) -> Reply:
         sent["Content-Type"] = "application/json"
     request = urllib.request.Request(url, data=data, method=method, headers=sent)
     _count_request()
-    _show(">", f"{method} {path}" + ("" if body is None else f" {text}"), sent.items())
+    shown = [f"{method} {path}" + ("" if body is None else f" {text}")]
+    lines = [f"{name}: {value}" for name, value in sent.items()]
+    if not any(_LOGIN_HEADER.match(line) or mask_known(line) != line for line in lines):
+        # A reply that should have been refused is easy to miss if nothing points it out.
+        shown.append("(sent with no login)")
+    _show(">", *shown, *lines)
     try:
         try:
             got = opener.open(request, timeout=30)
@@ -280,8 +285,9 @@ def _send(method, path, body, token, headers) -> Reply:
             raise Unreachable(mask(f"Couldn't reach {url}: {why}")) from error
         _show("<", f"no reply: {error!r}")
         raise NoReply(mask(f"No whole reply from {url}: {error!r}")) from error
-    shown = [(n, v) for n, v in reply.headers.items() if n.lower() not in DULL_HEADERS]
-    _show("<", f"{reply.status} {reply.text}", shown)
+    headers = reply.headers.items()
+    shown = [f"{n}: {v}" for n, v in headers if n.lower() not in DULL_HEADERS]
+    _show("<", f"{reply.status} {reply.text}", *shown)
     return reply
 
 
