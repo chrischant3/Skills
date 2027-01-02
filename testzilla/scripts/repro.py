@@ -9,7 +9,8 @@ Usage:
 was seen, one of them to evidence/test-lead/<id>.txt. Only a script that reached a verdict counts.
 
 `scrub` replaces every token and password in the run folder with the name of its environment
-variable, and hides anything else that looks like a login.
+variable, and hides anything else that looks like a login. It never changes the scripts in repro/,
+because they have to go on working. It lists any that hold one of those values instead.
 
 Both read TESTZILLA_URL, and every variable that starts with TESTZILLA_TOKEN or TESTZILLA_PASSWORD.
 """
@@ -95,8 +96,8 @@ def run(run_dir: Path, names: list[str]) -> int:
     return 0
 
 
-def scrub_file(path: Path) -> bool:
-    """Take the logins out of one file, and say whether there were any."""
+def scrub_file(path: Path, change: bool) -> bool:
+    """Say whether a file has a login in it, and take it out if `change` is true."""
     before = path.read_bytes()
     encoding, errors = "utf-8", "surrogateescape"  # Keeps every byte it can't read.
     for mark, name in (
@@ -105,13 +106,12 @@ def scrub_file(path: Path) -> bool:
     ):
         if before.startswith(mark) and len(before) % 2 == 0:
             encoding, errors = name, "surrogatepass"
-    # A script may send a wrong password on purpose, and has to go on sending it.
-    hide = mask_known if path.suffix == ".py" else mask
+    # A script may send a wrong password on purpose, so look only for the real ones in it.
+    hide = mask if change else mask_known
     after = hide(before.decode(encoding, errors)).encode(encoding, errors)
-    if after == before:
-        return False
-    path.write_bytes(after)
-    return True
+    if change and after != before:
+        path.write_bytes(after)
+    return after != before
 
 
 def scrub(run_dir: Path) -> int:
@@ -122,16 +122,29 @@ def scrub(run_dir: Path) -> int:
             file=sys.stderr,
         )
         return 2
-    changed, badly_named = [], []
+    changed, scripts, badly_named = [], [], []
     for folder, _, files in os.walk(run_dir):
         for path in (Path(folder) / name for name in files):
             shown_path = path.relative_to(run_dir).as_posix()
             if mask(shown_path) != shown_path:
                 badly_named.append(mask(shown_path))
-            if path.is_file() and not path.is_symlink() and scrub_file(path):
-                changed.append(mask(shown_path))
+            if (
+                path.is_symlink()
+                or not path.is_file()
+                or shown_path == f"repro/{HELPER}"
+            ):
+                continue
+            is_proof = path.suffix == ".py" and path.parent == run_dir / "repro"
+            if scrub_file(path, change=not is_proof):
+                (scripts if is_proof else changed).append(mask(shown_path))
     for name in sorted(changed):
         print(f"Removed a login from {name}")
+    for name in sorted(scripts):
+        print(
+            f"Not changed: {name} has the value of a login in it. If that is the login, read it "
+            "with secret() and run the script again. If it's only the same word, leave it",
+            file=sys.stderr,
+        )
     for name in sorted(badly_named):
         print(f"A file name has a login in it, so rename it: {name}", file=sys.stderr)
     if not known:
@@ -141,9 +154,9 @@ def scrub(run_dir: Path) -> int:
             file=sys.stderr,
         )
         return 2
-    if not changed and not badly_named:
+    if not changed and not scripts and not badly_named:
         print("No login found in any file.")
-    return 1 if badly_named else 0
+    return 1 if scripts or badly_named else 0
 
 
 def main(argv: list[str]) -> int:

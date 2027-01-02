@@ -27,7 +27,7 @@ Limits:
 6. **Read only the documentation, the format file and your persona.** Don't look at other sessions' files.
 7. **If one of your commands is blocked, leave it.** Don't reword it, split it up or try another way round. Record what you've found so far, with `stopped_because` set to `blocked`, and say in `notes` what you didn't cover.
 
-Send requests from Python scripts in your evidence folder. `call` prints what was sent and what came back, with logins hidden:
+Send requests from Python scripts in your evidence folder. `call` prints what was sent and what came back, with logins hidden, and works from several threads at once:
 
 ```python
 from api_repro import call, secret
