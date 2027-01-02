@@ -757,8 +757,15 @@ def test_defect_can_be_found_by_the_test_lead(run):
     assert _errors(run) == []
 
 
-@pytest.mark.parametrize("records", ["observations", "unconfirmed", "rejected"])
-def test_only_a_defect_can_be_found_by_the_test_lead(run, records):
+def test_observation_can_be_found_by_the_test_lead(run):
+    run.run["observations"].append(
+        dict(run.run["observations"][0], id="O-02", found_by=["test-lead"])
+    )
+    assert _errors(run) == []
+
+
+@pytest.mark.parametrize("records", ["unconfirmed", "rejected"])
+def test_the_test_lead_cannot_find_what_it_did_not_confirm(run, records):
     run.run[records][0]["found_by"].append("test-lead")
     assert _found(_issues(run), "FC-4", f"{records}[0].found_by[1]")
 
@@ -1337,6 +1344,15 @@ def test_observation_found_by_two_personas_is_listed_under_each(run):
     section = _section(_build_report(run), "Observations")
     assert "O-01" in _persona_group(section, "impatient-repeat-buyer")
     assert "O-01" in _persona_group(section, "technical-tester")
+
+
+def test_observation_only_the_test_lead_made_is_listed(run):
+    run.run["observations"].append(
+        dict(run.run["observations"][0], id="O-02", found_by=["test-lead"])
+    )
+    section = _section(_build_report(run), "Observations")
+    assert "O-02" in _persona_group(section, "test-lead")
+    assert "O-02" not in _persona_group(section, "impatient-repeat-buyer")
 
 
 def test_observation_from_a_baseline_session_is_listed_under_baseline(run):

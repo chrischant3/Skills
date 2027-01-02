@@ -838,11 +838,11 @@ def _check_accounting(
                 if not isinstance(ref, str):
                     continue  # Reported as FC-0 by text_list.
                 if ref == "test-lead":
-                    if name != "defects":
+                    if name not in ("defects", "observations"):
                         check.error(
                             "FC-4",
                             where,
-                            "Only a defect can be found by the test lead.",
+                            "Only a defect or an observation can be found by the test lead.",
                         )
                 elif ref not in raw:
                     check.error(
@@ -1129,7 +1129,8 @@ def _observations_section(
     lines = ["## Observations", ""]
     if not observations:
         return lines + ["None.", ""]
-    for persona in dict.fromkeys(personas.values()):  # Run order, without repeats.
+    # Run order, without repeats, then what the test lead saw while checking something else.
+    for persona in [*dict.fromkeys(personas.values()), "test-lead"]:
         mine = [
             o for o in observations if persona in _personas_of(o["found_by"], personas)
         ]
@@ -1191,9 +1192,10 @@ def _evidence_lines(items: list[dict], label: str) -> list[str]:
 
 def _personas_of(found_by: list[str], personas: dict[str, str]) -> list[str]:
     return [
-        personas.get(re.sub(r"-F[0-9]+$", "", ref), "unknown")
+        "test-lead"
+        if ref == "test-lead"
+        else personas.get(re.sub(r"-F[0-9]+$", "", ref), "unknown")
         for ref in found_by
-        if ref != "test-lead"
     ]
 
 

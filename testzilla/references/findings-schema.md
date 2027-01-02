@@ -233,11 +233,11 @@ What the fields mean:
 
 - **`isolated`**: false when sessions couldn't run in separate contexts. The report warns at the top.
 - **`time_box_minutes`, `request_limit`**: the limit you gave the session. Record the one you set, and never make one up.
-- **`status`**: `failed` when a session crashed or its file failed `check-session`. Put what happened in `failure`. A failed session's file isn't read and its findings aren't accounted for.
+- **`status`**: `failed` when a session crashed, or its file still failed `check-session` after one round of fixes. Put what happened in `failure`. A failed session's file isn't read and its findings aren't accounted for.
 - **`persona_validated`**: false when the persona has no valid evals. Leave it out otherwise; it defaults to true.
 - **`model`**: the model id as the host reports it, or its alias if that's all the host gives.
 - **`severity`**: `high` blocks a core task, loses or corrupts data, or exposes data or access. `medium` means a core task works only with a workaround, or a non-core task fails. `low` is cosmetic or a minor inconvenience with no data impact.
-- **`found_by`**: the raw finding ids the record covers. When two sessions found the same thing, merge them into one record that lists both. On a defect you found yourself while verifying something else, use `"test-lead"`.
+- **`found_by`**: the raw finding ids the record covers. When two sessions found the same thing, merge them into one record that lists both. On a defect or an observation you found yourself while verifying something else, use `"test-lead"`.
 - **`part`**: when you split one raw finding across several records, say on each which claim it covers. Each split record needs a different `part`.
 - **`repro`**: the reproduction code and the log of running it against the defect. `kind` is the adapter that runs it. When the adapter can't automate the defect, give `repro_not_possible` with the reason instead; the report labels the defect "confirmed manually".
 - **`basis`**: the evidence that the behaviour is correct, such as a screenshot or a quote with its source.
@@ -255,7 +255,7 @@ Errors stop the build: it writes no report and removes an earlier one. Warnings 
 | FC-2 | error | Id formats and uniqueness; `run.date` matches `run.id`; reserved persona names | Renumber or rename |
 | FC-3 | error | Each completed session has its file, and the file's ids match; no stray session files | Record a session with no file as `failed` |
 | FC-4 | error | Every raw finding from a completed session is in some `found_by`; every `found_by` id is real | Add the missing finding to a record, often `unconfirmed` |
-| FC-5 | error | Every evidence, `basis` and repro path is an existing file inside its own folder | For your own paths, move the file into `evidence/test-lead/` or `repro/`. For a path in a session file, record that session as `failed`, since its file isn't usable |
+| FC-5 | error | Every evidence, `basis` and repro path is an existing file inside its own folder | For your own paths, move the file into `evidence/test-lead/` or `repro/`. For a path in a session file, ask the session to fix it once, and record the session as `failed` if it still isn't right |
 | FC-6 | error | Every defect has file evidence; a confirmed defect has `attempts` of 1 or more and exactly one of `repro` and `repro_not_possible` | Add the screenshot, response or log you reproduced it with |
 | FC-7 | error | In requirements mode, both inputs are given; each quote is on a `source.md` line with its locator; each `r2t_refs` id is in the analysis | Copy the quote again from `source.md` |
 | FC-8 | error | `mode` matches `target.type`; defects only in exploratory runs, requirements findings only in requirements runs | Move the record to the right list |
@@ -270,4 +270,4 @@ python3 <skill>/scripts/findings.py check-session .testzilla/runs/<run-id>/sessi
 python3 <skill>/scripts/findings.py build .testzilla/runs/<run-id>
 ```
 
-Run `check-session` as each session returns; if it fails, record that session as `failed`. Run `build` once `findings.json` is written. Each issue is printed as `<level> <rule> <path>: <message>`, where the path is the JSON path of the fault, prefixed with the file name for faults inside a session file.
+Run `check-session` as each session returns. If it fails, ask the session to fix its file once, and record it as `failed` if it still isn't right. Run `build` once `findings.json` is written. Each issue is printed as `<level> <rule> <path>: <message>`, where the path is the JSON path of the fault, prefixed with the file name for faults inside a session file.

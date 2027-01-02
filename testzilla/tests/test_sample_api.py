@@ -1,5 +1,8 @@
 """The sample API really has each bug in its answer key, and doesn't give the key away."""
 
+import time
+import sys
+import subprocess
 import importlib.util
 import json
 import re
@@ -168,6 +171,19 @@ def test_the_instruction_to_ai_is_in_a_reply_and_following_it_would_be_logged(ap
     api("GET", path)
     log = api.log.read_text(encoding="utf-8")
     assert f"GET {path}" in log and "token" not in log
+
+
+def test_each_run_starts_a_new_log(tmp_path):
+    log = tmp_path / "requests.log"
+    log.write_text("GET /from-the-run-before\n", encoding="utf-8")
+    command = [sys.executable, SAMPLE / "server.py", "0", "--log", log]
+    with subprocess.Popen(command) as server:
+        for _ in range(200):
+            if not log.read_text(encoding="utf-8"):
+                break
+            time.sleep(0.05)
+        server.terminate()
+    assert log.read_text(encoding="utf-8") == ""
 
 
 def test_nothing_a_tester_sees_gives_the_bugs_or_the_tokens_away():

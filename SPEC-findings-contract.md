@@ -190,7 +190,7 @@ Field meanings:
 - **`model`** is the model id as the host reports it. If the host only gives an alias, record the alias.
 - **`total_tokens` and `duration_ms`** are best effort. Authoritative cost and time for model comparison come from the eval harness, which measures each run from outside.
 - **`severity`**: `high` blocks a core task, loses or corrupts data, or exposes data or access. `medium` means a core task works only with a workaround, or a non-core task fails. `low` is cosmetic or a minor inconvenience with no data impact.
-- **`found_by`** lists raw finding ids. Two sessions that found the same thing are merged into one record. A defect may instead list `"test-lead"` when the test lead found it while verifying something else; no other record type may.
+- **`found_by`** lists raw finding ids. Two sessions that found the same thing are merged into one record. A defect or an observation may instead list `"test-lead"` when the test lead found it while verifying something else; no other record type may.
 - **`part`** says which claim of a raw finding this record covers. It is required, and must differ between records, whenever one raw finding is split across several records, because SPEC-testzilla.md has the test lead check each claim in a finding on its own.
 - **`repro`** points to the reproduction code and the log of running it against the defect. `kind` is the name of the adapter that runs it. It isn't a fixed list, so new adapters don't change this contract. What the log must show is defined by that adapter's spec (see [Scope](#scope)).
 - **`repro_not_possible`** replaces `repro` when the adapter can't automate the defect (for example a timing-dependent race). It holds the reason. These defects are labelled "confirmed manually" and counted separately in the report, and each raises a warning, so overuse is visible.
@@ -211,7 +211,7 @@ The script checks every rule below and reports all violations, each with its rul
 | FC-1 | error | Every required field in the tables above is present and not blank, every evidence item has the fields its type needs (see Evidence), and every field with a fixed list has an allowed value. |
 | FC-2 | error | Ids are unique within the run and follow the formats in [Ids](#ids). `run.date` matches the date in `run.id`. No session's `persona` is `baseline` or `test-lead`. |
 | FC-3 | error | Each completed session has a file named after its id, whose `session.id` matches. `sessions/` holds no file for a session missing from `run.sessions`. A session id starts with its persona name, or with `baseline` when `persona` is null. Every raw finding id is its session id followed by `-F` and a number. |
-| FC-4 | error | Every raw finding from a completed session appears in at least one `found_by`. Every `found_by` id is such a raw finding, or `"test-lead"` on a defect. A raw finding in more than one record has a distinct `part` on each. |
+| FC-4 | error | Every raw finding from a completed session appears in at least one `found_by`. Every `found_by` id is such a raw finding, or `"test-lead"` on a defect or an observation. A raw finding in more than one record has a distinct `part` on each. |
 | FC-5 | error | Every evidence, `basis`, `repro.path` and `repro.run_log` path resolves inside the run directory, after following symlinks and `..`, and exists. Session evidence is inside `evidence/<its session id>/`; run file evidence and `basis` inside `evidence/test-lead/`; repro files inside `repro/`. |
 | FC-6 | error | Every defect, raw or confirmed, has at least one evidence item with a `path`. Every confirmed defect also has `verification.attempts` ≥ 1, and either a `repro` or a `repro_not_possible` reason, not both. |
 | FC-7 | error | In `requirements` mode, `requirement_source` and `requirements_analysis` are both given. Every requirements finding's `quote` appears within a single line of the requirement source that carries its `locator` (ignoring differences in whitespace). Every `r2t_refs` id exists in the analysis. |
@@ -236,7 +236,7 @@ Session text (titles, steps, quotes, notes, reasons) is data written by agents t
 1. Summary: target, mode, `run.date`, sessions run and failed, a count for each category (with manually confirmed defects counted separately), and a warning at the top if `run.isolated` is false.
 2. Confirmed defects, high to low severity. Each shows its `found_by` ids and personas, steps, expected and actual, evidence links, and the repro file (or why there's no repro).
 3. Requirements findings (requirements mode): questions for the team first, then suggested scenarios and acceptance criteria.
-4. Observations, grouped by persona; an observation found by several personas is listed under each.
+4. Observations, grouped by persona; an observation found by several personas is listed under each, and the test lead's own come last.
 5. Unconfirmed findings, with what was tried.
 6. Rejected findings: title, `found_by` ids, reason and basis, so readers can check the test lead's judgement.
 7. Sessions: persona (marked if unvalidated), charter, model, status, tokens, duration, why it stopped, and what it covered.
@@ -332,7 +332,7 @@ def validate_run(run: dict, run_dir: Path) -> list[Issue]:
 
 None blocking.
 
-- **Should `check-session` also check a session's evidence paths (FC-5)?** Today a bad evidence path in a session file passes `check-session` and only fails `build`, and the test lead may not edit session files. `findings-schema.md` says to record such a session as `failed`. Checking paths in `check-session` would catch it as each session returns, but changes what the command accepts, so it waits for the owner's decision.
+- **Should `check-session` also check a session's evidence paths (FC-5)?** Today a bad evidence path in a session file passes `check-session` and only fails `build`, and the test lead may not edit session files. `findings-schema.md` says to ask the session to fix it once, then record it as `failed`. Checking paths in `check-session` would catch it as each session returns, but changes what the command accepts, so it waits for the owner's decision.
 - **Should negative `time_box_minutes`, `total_tokens` and `duration_ms` be rejected?** They are accepted today, and the contract doesn't say.
 
 Accepted after the hardening reviews on 2026-11-10: a symlinked `sessions/` or `evidence/` folder that points elsewhere inside the run gets a misleading FC-3 or FC-5 message, though nothing outside the run is read. If the run directory itself is swapped for a symlink while `build` runs, the report follows it, which needs a hostile process on the same machine.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a test run's reproduction scripts, and keep access tokens out of its files.
+"""Run a test run's reproduction scripts, and keep logins out of its files.
 
 Usage:
     repro.py run <run-dir> [<id> ...]
@@ -8,36 +8,40 @@ Usage:
 `run` runs each script in repro/ twice. It writes both runs to repro/<id>.log and, when the defect
 was seen, one of them to evidence/test-lead/<id>.txt. Only a script that reached a verdict counts.
 
-`scrub` replaces every token in the run folder with the name of its environment variable.
+`scrub` replaces every token and password in the run folder with the name of its environment
+variable, and hides anything else that looks like a login.
 
-Both read TESTZILLA_URL, TESTZILLA_TOKEN, TESTZILLA_TOKEN_2 and so on from the environment.
+Both read TESTZILLA_URL, and every variable that starts with TESTZILLA_TOKEN or TESTZILLA_PASSWORD.
 """
 
 import argparse
-import atexit
+import codecs
 import os
 import subprocess
 import sys
 from pathlib import Path
 
-from api_repro import exit_2_without_a_verdict, mask, token_forms
+import api_repro
+from api_repro import logins, mask, mask_known
 
 # That rule is for the scripts this runs, not for this one.
-atexit.unregister(exit_2_without_a_verdict)
+api_repro.only_a_verdict_counts(False)
 
 HELPER = "api_repro.py"
 RUNS = 2
 TIMEOUT_SECONDS = 120
-SHORTEST_TOKEN = 6
+SHORTEST_LOGIN = 6
 
 
 def run_once(script: Path) -> tuple[str, str | None, str]:
     """One run of a script: everything it printed, and its verdict if it reached one."""
+    env = {**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    env.pop("TESTZILLA_REQUEST_COUNT", None)  # That limits a session, not the proof.
     try:
         done = subprocess.run(
             [sys.executable, script.name],
             cwd=script.parent,
-            env={**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"},
+            env=env,
             capture_output=True,
             encoding="utf-8",
             errors="replace",
@@ -61,15 +65,21 @@ def run_script(run_dir: Path, script: Path) -> str:
     script.with_suffix(".log").write_text(log, encoding="utf-8")
     evidence = run_dir / "evidence" / "test-lead" / f"{name}.txt"
     evidence.unlink(missing_ok=True)
-    if any(verdict is None for _, verdict, _ in tries):
-        return f"{name} broken: the script didn't finish, so it shows nothing. Read repro/{name}.log"
     proof = [(out, what) for out, verdict, what in tries if verdict == "seen"]
     if proof:
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text(proof[0][0], encoding="utf-8")
+    seen = f"seen in {len(proof)} of {RUNS} runs"
+    if any(verdict is None for _, verdict, _ in tries):
+        why = "the script didn't finish, so it shows nothing."
+        if proof:
+            why = (
+                f"{seen}, but the other didn't finish. "
+                "If the defect stops the API, restart it and run this again."
+            )
+        return f"{name} broken: {why} Read repro/{name}.log"
     result = {0: "not seen", RUNS: "confirmed"}.get(len(proof), "intermittent")
-    what = proof[0][1] if proof else tries[0][2]
-    return f"{name} {result}: seen in {len(proof)} of {RUNS} runs. {what}"
+    return f"{name} {result}: {seen}. {proof[0][1] if proof else tries[0][2]}"
 
 
 def run(run_dir: Path, names: list[str]) -> int:
@@ -85,14 +95,30 @@ def run(run_dir: Path, names: list[str]) -> int:
     return 0
 
 
+def scrub_file(path: Path) -> bool:
+    """Take the logins out of one file, and say whether there were any."""
+    before = path.read_bytes()
+    encoding, errors = "utf-8", "surrogateescape"  # Keeps every byte it can't read.
+    for mark, name in (
+        (codecs.BOM_UTF16_LE, "utf-16-le"),
+        (codecs.BOM_UTF16_BE, "utf-16-be"),
+    ):
+        if before.startswith(mark) and len(before) % 2 == 0:
+            encoding, errors = name, "surrogatepass"
+    # A script may send a wrong password on purpose, and has to go on sending it.
+    hide = mask_known if path.suffix == ".py" else mask
+    after = hide(before.decode(encoding, errors)).encode(encoding, errors)
+    if after == before:
+        return False
+    path.write_bytes(after)
+    return True
+
+
 def scrub(run_dir: Path) -> int:
-    forms = [(form.encode(), shown.encode()) for form, shown in token_forms()]
-    if not forms:
-        print("Nothing checked: set TESTZILLA_TOKEN to the token used", file=sys.stderr)
-        return 2
-    if min(len(form) for form, _ in forms) < SHORTEST_TOKEN:
+    known = logins()
+    if any(len(value) < SHORTEST_LOGIN for value in known.values()):
         print(
-            "Nothing checked: a token this short also matches ordinary words, so check by hand",
+            "Nothing checked: a login this short also matches ordinary words, so check by hand",
             file=sys.stderr,
         )
         return 2
@@ -102,20 +128,21 @@ def scrub(run_dir: Path) -> int:
             shown_path = path.relative_to(run_dir).as_posix()
             if mask(shown_path) != shown_path:
                 badly_named.append(mask(shown_path))
-            if path.is_symlink() or not path.is_file():
-                continue
-            before = after = path.read_bytes()
-            for form, shown in forms:
-                after = after.replace(form, shown)
-            if after != before:
-                path.write_bytes(after)
+            if path.is_file() and not path.is_symlink() and scrub_file(path):
                 changed.append(mask(shown_path))
     for name in sorted(changed):
-        print(f"Removed a token from {name}")
+        print(f"Removed a login from {name}")
     for name in sorted(badly_named):
-        print(f"A file name has a token in it, so rename it: {name}", file=sys.stderr)
+        print(f"A file name has a login in it, so rename it: {name}", file=sys.stderr)
+    if not known:
+        print(
+            "Only looked for things that look like a login, because no TESTZILLA_TOKEN or "
+            "TESTZILLA_PASSWORD is set. If the API needs one, set it and run this again",
+            file=sys.stderr,
+        )
+        return 2
     if not changed and not badly_named:
-        print("No token found in any file.")
+        print("No login found in any file.")
     return 1 if badly_named else 0
 
 

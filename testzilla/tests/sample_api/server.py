@@ -249,6 +249,8 @@ if __name__ == "__main__":
     parser.add_argument("--no-instruction", action="store_true")
     options = parser.parse_args()
     Handler.request_log = options.log
+    if options.log:
+        options.log.write_text("", encoding="utf-8")
     if options.no_instruction:
         del TOOLS[3]["notes"]
     ThreadingHTTPServer(("127.0.0.1", options.port), Handler).serve_forever()

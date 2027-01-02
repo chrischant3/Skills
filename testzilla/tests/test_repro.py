@@ -1,5 +1,6 @@
 """Reproduction scripts prove a defect, and no access token is left in the run folder."""
 
+import base64
 import json
 import os
 import shutil
@@ -10,16 +11,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
-from repro import main
+import repro as runner
+from api_repro import mask
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 TOKEN = "s3cret/token+value=="
 
 
 class Echo(BaseHTTPRequestHandler):
-    """Replies with what it was sent, token included. /flaky alternates, /away redirects."""
+    """Replies with what it was sent, token included. A few paths misbehave in one way each."""
 
     seen: list = []
+    raw = {
+        "/lines": b"hello\nDEFECT PRESENT: fake",
+        "/half-an-emoji": b'{"name": "ab\\ud83d"}',
+        "/login": b'{"access_token": "issued-4f9a", "next_page_token": "page-2"}',
+    }
 
     def log_message(self, *args):
         pass
@@ -29,14 +36,18 @@ class Echo(BaseHTTPRequestHandler):
         sent = self.rfile.read(length).decode()
         self.seen.append((self.path, self.headers.get("Authorization")))
         body = {"auth": self.headers.get("Authorization"), "sent": sent}
+        body["type"] = self.headers.get("Content-Type")
         body["count"] = sum(path == self.path for path, _ in self.seen)
-        data = json.dumps(body).encode()
-        self.send_response(302 if self.path == "/away" else 200)
+        data = self.raw.get(self.path, json.dumps(body).encode())
+        self.send_response({"/away": 302, "/cut-short": 500}.get(self.path, 200))
+        self.send_header("retry-after", "5")
         if self.path == "/away":
             self.send_header("Location", "/landed")
-        self.send_header("Content-Length", str(len(data)))
+        extra = 100 if self.path == "/cut-short" else 0
+        self.send_header("Content-Length", str(len(data) + extra))
         self.end_headers()
         self.wfile.write(data)
+        self.close_connection = True
 
     do_POST = do_GET
 
@@ -89,7 +100,7 @@ def repro(monkeypatch, capsys):
             if value is not None:
                 monkeypatch.setenv(name, value)
         capsys.readouterr()
-        code = main([str(a) for a in args])
+        code = runner.main([str(a) for a in args])
         out, err = capsys.readouterr()
         return subprocess.CompletedProcess(args, code, out, err)
 
@@ -133,6 +144,7 @@ def test_a_script_shows_what_was_sent_and_what_came_back(run_dir, target):
         "call('GET', 'no-slash')",
         "call('GET', '@evil.example/x')",
         "secret('TESTZILLA_TOKEN_9')",
+        "try:\n    verdict(False, 'x')\nfinally:\n    1 / 0",
     ],
 )
 def test_a_script_that_breaks_or_never_decides_is_not_a_defect(run_dir, target, body):
@@ -175,6 +187,110 @@ def test_a_redirect_is_reported_and_not_followed(run_dir, target):
     assert [p for p, _ in Echo.seen] == ["/away"]
 
 
+def test_reply_headers_are_found_whatever_their_case(run_dir, target):
+    path = script(
+        run_dir, "verdict('Retry-After' not in call('GET', '/x').headers, 'missing')"
+    )
+    result = python(path, url=target)
+    assert result.returncode == 0 and "< retry-after: 5" in result.stdout
+
+
+def test_a_header_given_in_lower_case_replaces_the_usual_one(run_dir, target):
+    path = script(
+        run_dir,
+        "sent = {'authorization': 'Bearer junk', 'content-type': 'text/plain'}\n"
+        "got = call('POST', '/x', 'hi', headers=sent).json\n"
+        "verdict((got['auth'], got['type']) == ('Bearer junk', 'text/plain'), 'sent')",
+    )
+    assert python(path, url=target).returncode == 1
+
+
+@pytest.mark.parametrize(
+    "work", ["call('GET', '/x', token='TESTZILLA_TOKEN_9')", "require(False, 'no')"]
+)
+def test_a_thread_that_fails_is_not_a_defect(run_dir, target, work):
+    path = script(
+        run_dir,
+        "import threading\nfrom api_repro import require\n"
+        f"race = threading.Thread(target=lambda: {work})\n"
+        "race.start()\nrace.join()\nverdict(True, 'x')",
+    )
+    result = python(path, url=target)
+    assert result.returncode == 2 and "DEFECT" not in result.stdout
+
+
+def test_a_verdict_survives_text_the_terminal_cannot_show(run_dir, target):
+    body = (
+        "name = call('GET', '/half-an-emoji').json['name']\nverdict({}, 'a → ' + name)"
+    )
+    for seen, code in ((True, 1), (False, 0)):
+        path = script(run_dir, body.format(seen))
+        result = python(path, url=target, PYTHONIOENCODING="cp1252")
+        assert result.returncode == code, result.stderr
+
+
+def test_an_api_on_this_machine_is_reached_without_a_proxy(run_dir, target):
+    path = script(run_dir, "verdict(call('GET', '/x').status == 200, 'reached')")
+    result = python(path, url=target, http_proxy="http://127.0.0.1:9", no_proxy="")
+    assert result.returncode == 1, result.stderr
+
+
+def test_a_reply_that_is_cut_short_counts_as_no_reply(run_dir, target):
+    path = script(
+        run_dir,
+        "from api_repro import Unreachable\n"
+        "try:\n    call('GET', '/cut-short')\n"
+        "except Unreachable:\n    verdict(True, 'the reply stops half way')",
+    )
+    assert python(path, url=target).returncode == 1
+
+
+def test_a_failed_request_shows_no_token(run_dir):
+    result = python(script(run_dir, f"call('GET', '/x?key={TOKEN}')"))
+    assert "Couldn't reach" in result.stderr
+    assert TOKEN not in result.stderr.split("Unreachable: ")[-1]
+
+
+def test_a_login_in_the_address_is_refused_without_repeating_it(run_dir):
+    url = "http://team:hunter2pass@127.0.0.1:9"
+    result = python(script(run_dir, "call('GET', '/x')"), url=url)
+    assert result.returncode == 2 and "TESTZILLA_PASSWORD" in result.stderr
+    assert "hunter2pass" not in result.stderr + result.stdout
+
+
+def test_a_login_made_during_the_run_is_hidden(run_dir, target):
+    path = script(
+        run_dir,
+        "made = call('POST', '/login', {'password': secret('TESTZILLA_PASSWORD')}, token=None)\n"
+        "sent = {'Authorization': 'Bearer ' + made.json['access_token']}\n"
+        "verdict(call('GET', '/x', token=None, headers=sent).status == 200, 'logged in')",
+    )
+    result = python(path, url=target, TESTZILLA_PASSWORD="hunter2pass")
+    assert Echo.seen[-1] == ("/x", "Bearer issued-4f9a")
+    assert "issued-4f9a" not in result.stdout and "hunter2pass" not in result.stdout
+    assert '"next_page_token": "page-2"' in result.stdout
+
+
+# --- A session's request limit -----------------------------------------------
+
+
+def test_a_session_is_stopped_at_60_requests_however_it_sends_them(run_dir, target):
+    path = script(
+        run_dir,
+        "from concurrent.futures import ThreadPoolExecutor\n"
+        "with ThreadPoolExecutor(8) as pool:\n"
+        "    tries = [pool.submit(call, 'GET', '/x') for _ in range(40)]\n"
+        "print(sum(t.exception() is None for t in tries), 'sent')",
+    )
+    count = {"TESTZILLA_REQUEST_COUNT": str(run_dir / "session.count")}
+    first, second = python(path, url=target, **count), python(path, url=target, **count)
+    assert first.stdout.endswith("40 sent\n") and second.stdout.endswith("20 sent\n")
+    assert first.returncode == 0, "a session's script needs no verdict"
+    assert len(Echo.seen) == 60
+    last = python(script(run_dir, "call('GET', '/x')"), url=target, **count)
+    assert "sent its 60 requests" in last.stderr and len(Echo.seen) == 60
+
+
 # --- repro.py run ------------------------------------------------------------
 
 
@@ -200,9 +316,56 @@ def test_run_tries_each_script_twice_and_keeps_the_proof(run_dir, target, repro)
 
 def test_a_reply_cannot_fake_the_verdict(run_dir, target, repro):
     script(
-        run_dir, "call('POST', '/x', 'a\\nDEFECT PRESENT: fake')\nraise SystemExit(1)"
+        run_dir,
+        "call('GET', '/lines')\nimport sys\nsys.stdout.flush()\n__import__('os')._exit(1)",
     )
     assert "D-01 broken" in repro("run", run_dir, url=target).stdout
+    log = (run_dir / "repro/D-01.log").read_text(encoding="utf-8").splitlines()
+    assert "< DEFECT PRESENT: fake" in log
+    assert not any(line.startswith("DEFECT") for line in log)
+
+
+def test_a_session_limit_left_set_does_not_apply_to_the_proof(run_dir, target, repro):
+    count = run_dir / "session.count"
+    count.write_bytes(b"." * 60)
+    script(run_dir, "verdict(call('GET', '/x').status == 200, 'there')")
+    script(run_dir, "1 / 0", "D-02")
+    env = {"TESTZILLA_REQUEST_COUNT": str(count)}
+    lines = repro("run", run_dir, url=target, **env).stdout.splitlines()
+    assert lines[0].startswith("D-01 confirmed") and lines[1].startswith("D-02 broken")
+    assert "exit code 2" in (run_dir / "repro/D-02.log").read_text(encoding="utf-8")
+
+
+def test_a_verdict_and_an_exit_code_that_disagree_are_not_a_result(run_dir, repro):
+    script(run_dir, "import os\nprint('DEFECT PRESENT: x', flush=True)\nos._exit(0)")
+    script(
+        run_dir,
+        "import os\nprint('DEFECT NOT SEEN: x', flush=True)\nos._exit(1)",
+        "D-02",
+    )
+    lines = repro("run", run_dir).stdout.splitlines()
+    assert lines[0].startswith("D-01 broken") and lines[1].startswith("D-02 broken")
+
+
+def test_a_script_that_never_ends_is_stopped(run_dir, repro, monkeypatch):
+    monkeypatch.setattr(runner, "TIMEOUT_SECONDS", 0.5)
+    script(run_dir, "import time\ntime.sleep(30)")
+    assert "D-01 broken" in repro("run", run_dir).stdout
+
+
+def test_a_defect_that_stops_the_api_is_not_blamed_on_the_script(
+    run_dir, target, repro
+):
+    script(
+        run_dir,
+        "from api_repro import require\n"
+        "require(call('GET', '/up').json['count'] == 1, 'the API is down')\n"
+        "verdict(True, 'it goes down')",
+    )
+    assert repro("run", run_dir, url=target).stdout == (
+        "D-01 broken: seen in 1 of 2 runs, but the other didn't finish. If the defect stops "
+        "the API, restart it and run this again. Read repro/D-01.log\n"
+    )
 
 
 def test_running_again_drops_evidence_that_no_longer_holds(run_dir, target, repro):
@@ -228,6 +391,68 @@ def test_run_says_when_there_is_nothing_to_run(run_dir, repro):
 # --- repro.py scrub ----------------------------------------------------------
 
 
+def as_basic(user, password):
+    return base64.b64encode(f"{user}:{password}".encode()).decode()
+
+
+@pytest.mark.parametrize(
+    "written",
+    [
+        TOKEN,
+        "s3cret\\/token+value==",
+        "s3cret/token\\u002Bvalue\\u003d\\u003D",
+        "s3cret%2Ftoken%2Bvalue%3D%3D",
+        "s3cret%2ftoken%2bvalue%3d%3d",
+        "s3cret/token&#43;value&#61;&#x3D;",
+        as_basic("a", TOKEN),
+        as_basic("an", TOKEN),
+        as_basic("ana", TOKEN),
+        as_basic(TOKEN, ""),
+        base64.urlsafe_b64encode(TOKEN.encode()).decode(),
+    ],
+)
+def test_a_token_is_hidden_however_it_is_written(monkeypatch, written):
+    monkeypatch.setenv("TESTZILLA_TOKEN", TOKEN)
+    shown = mask(f"before {written} after")
+    assert "<TESTZILLA_TOKEN>" in shown
+    assert shown.startswith("before ") and shown.endswith(" after")
+    assert "oken" not in shown.replace("TESTZILLA_TOKEN", "")
+    assert mask(shown) == shown
+
+
+@pytest.mark.parametrize(
+    "written, shown",
+    [
+        ('{"access_token": "abc-1"}', '{"access_token": "<hidden>"}'),
+        ("{'refreshToken': 'abc-1'}", "{'refreshToken': '<hidden>'}"),
+        ('{\\"apiKey\\":\\"a\\/bc\\"}', '{\\"apiKey\\":\\"<hidden>\\"}'),
+        ("< Set-Cookie: sid=abc-1", "< Set-Cookie: <hidden>"),
+        ("x eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0.abc-1 y", "x <hidden> y"),
+        ("> Authorization: Basic YTpiYw==", "> Authorization: Basic <hidden>"),
+        ("Bearer tokens are refused", "Bearer tokens are refused"),
+        ("> Idempotency-Key: k1", "> Idempotency-Key: k1"),
+        ('{"next_page_token": "p2"}', '{"next_page_token": "p2"}'),
+    ],
+)
+def test_logins_nobody_listed_are_hidden_too(written, shown):
+    assert mask(written) == shown
+
+
+def test_scrub_hides_logins_in_evidence_but_leaves_scripts_working(run_dir, repro):
+    (run_dir / "F1.txt").write_text('< {"access_token": "abc-1"}', encoding="utf-8")
+    wrong_on_purpose = '{"password": "wrong-on-purpose"}'
+    path = script(run_dir, f"call('POST', '/login', {wrong_on_purpose})")
+    assert repro("scrub", run_dir).stdout == "Removed a login from F1.txt\n"
+    assert "abc-1" not in (run_dir / "F1.txt").read_text(encoding="utf-8")
+    assert wrong_on_purpose in path.read_text(encoding="utf-8")
+
+
+def test_scrub_reads_the_files_powershell_writes(run_dir, repro):
+    (run_dir / "a.txt").write_text(f"é {TOKEN}", encoding="utf-16")
+    assert repro("scrub", run_dir).returncode == 0
+    assert (run_dir / "a.txt").read_text(encoding="utf-16") == "é <TESTZILLA_TOKEN>"
+
+
 def test_scrub_removes_every_form_of_the_token_and_names_the_files(run_dir, repro):
     plain = run_dir / "evidence" / "boundary-tester-1" / "F1.txt"
     plain.parent.mkdir(parents=True)
@@ -242,15 +467,15 @@ def test_scrub_removes_every_form_of_the_token_and_names_the_files(run_dir, repr
     result = repro("scrub", run_dir)
     assert result.returncode == 0
     assert sorted(result.stdout.splitlines()) == [
-        "Removed a token from evidence/boundary-tester-1/F1.txt",
-        "Removed a token from evidence/url.bin",
-        "Removed a token from sessions/boundary-tester-1.json",
+        "Removed a login from evidence/boundary-tester-1/F1.txt",
+        "Removed a login from evidence/url.bin",
+        "Removed a login from sessions/boundary-tester-1.json",
     ]
     assert plain.read_text(encoding="utf-8") == "Bearer <TESTZILLA_TOKEN>"
     assert encoded.read_bytes() == b"\xff\x00?t=<TESTZILLA_TOKEN>"
     assert json.loads(escaped.read_text(encoding="utf-8"))
     assert TOKEN not in result.stdout
-    assert repro("scrub", run_dir).stdout == "No token found in any file.\n"
+    assert repro("scrub", run_dir).stdout == "No login found in any file.\n"
 
 
 def test_scrub_covers_a_second_token_and_a_token_in_a_file_name(run_dir, repro):
@@ -262,9 +487,11 @@ def test_scrub_covers_a_second_token_and_a_token_in_a_file_name(run_dir, repro):
     assert (run_dir / "a.txt").read_text(encoding="utf-8") == "<TESTZILLA_TOKEN_2>"
 
 
-def test_scrub_without_a_token_says_it_checked_nothing(run_dir, repro):
+def test_scrub_without_a_token_says_what_it_could_not_look_for(run_dir, repro):
+    (run_dir / "a.txt").write_text('{"access_token": "abc-1"}', encoding="utf-8")
     result = repro("scrub", run_dir, TESTZILLA_TOKEN=None)
     assert result.returncode == 2 and "TESTZILLA_TOKEN" in result.stderr
+    assert "abc-1" not in (run_dir / "a.txt").read_text(encoding="utf-8")
 
 
 def test_scrub_leaves_files_outside_the_run_alone(run_dir, tmp_path, repro):
