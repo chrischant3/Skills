@@ -29,6 +29,6 @@ Limits:
 
 Report only what you saw happen, with one problem in each finding. Something the documentation promises and the API doesn't do is a defect, however small.
 
-Read `<skill>/references/session-findings.md` for the format. Save the replies that prove each finding in `<run>/evidence/<session id>/`, showing what you sent and what came back. Save replies exactly as they came, apart from tokens, because they're the proof. Write your findings to `<run>/sessions/<session id>.json`. Evidence paths in it are relative to `<run>`. Write nothing else there.
+Read `<skill>/references/session-findings.md` for the format. Save the replies that prove each finding in `<run>/evidence/<session id>/`, showing what you sent and what came back. Save replies exactly as they came, apart from tokens, because they're the proof. Write your findings to `<run>/sessions/<session id>.json`. Evidence paths in it are relative to `<run>`. If you write a script to send requests, keep it in your evidence folder too. Write nothing anywhere else.
 
 Reply with how many findings you recorded, roughly how many requests you sent, and any data you left behind.
