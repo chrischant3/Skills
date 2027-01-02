@@ -112,7 +112,7 @@ If the documentation says the behaviour is right, record it as `rejected` and qu
 
 ### 5. Write the report
 
-Read [references/findings-schema.md](references/findings-schema.md) and write `<run>/findings.json`. Then run these in order, with the same variables set:
+Read [references/findings-schema.md](references/findings-schema.md) and write `<run>/findings.json`. The `mode` is `exploratory`, the target `type` and each repro's `kind` are `api`, and each session has a `request_limit` of 60. Then run these in order, with the same variables set:
 
 ```text
 python3 <skill>/scripts/repro.py scrub <run>

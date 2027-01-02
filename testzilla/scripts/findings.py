@@ -468,7 +468,8 @@ def _check_session_entry(
                 f"Must be '{owner}', a hyphen and a number, such as '{owner}-1'.",
             )
     check.text(entry, "charter", path)
-    check.field(entry, "time_box_minutes", path, int)
+    by_requests = check.field(entry, "request_limit", path, int, required=False)
+    check.field(entry, "time_box_minutes", path, int, required=by_requests is None)
     check.text(entry, "model", path)
     if check.choice(entry, "status", path, SESSION_STATUSES) == "failed":
         check.text(entry, "failure", path)
@@ -1221,7 +1222,10 @@ def _sessions_section(block: dict, sessions: dict[str, dict]) -> list[str]:
         persona = _text(entry["persona"]) if entry.get("persona") else "none (baseline)"
         lines.append(f"- Persona: {persona}{unvalidated}")
         lines.append(f"- Charter: {_text(entry['charter'])}")
-        lines.append(f"- Time box: {entry['time_box_minutes']} minutes")
+        if entry.get("time_box_minutes") is not None:
+            lines.append(f"- Time box: {entry['time_box_minutes']} minutes")
+        if entry.get("request_limit") is not None:
+            lines.append(f"- Request limit: {entry['request_limit']}")
         lines.append(f"- Model: {_text(entry['model'])}")
         if entry["status"] == "failed":
             lines.append(f"- Status: failed. {_text(entry['failure'])}")

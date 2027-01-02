@@ -43,7 +43,7 @@ Write only to those two paths. Give every evidence path relative to the run dire
 | Field | Required | What to put |
 |---|---|---|
 | `session.id` | yes | Your session id, exactly as your charter gives it. It is also the file name. |
-| `session.stopped_because` | yes | `time-box` (time ran out), `charter-complete` (you covered the charter), or `blocked` (something stopped you; say what in `notes`). |
+| `session.stopped_because` | yes | `time-box` (you used up the time or the requests you were given), `charter-complete` (you covered the charter), or `blocked` (something stopped you; say what in `notes`). |
 | `findings` | yes | A list. Leave it empty, `[]`, if you found nothing. |
 | `coverage` | no | Short names of the areas you explored, so the reader can see what was and wasn't covered. |
 | `notes` | no | Anything that isn't a finding but helps explain the session, such as what blocked you. |

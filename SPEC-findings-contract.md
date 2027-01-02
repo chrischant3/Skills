@@ -164,7 +164,7 @@ Required fields, beyond `id` on every record:
 | Record | Required | Optional |
 |---|---|---|
 | `run` | `id`, `date`, `mode`, `target.type`, `target.ref`, `isolated`, `inputs`, `test_lead.model`, `sessions` | `context`, `test_lead.total_tokens`, `test_lead.duration_ms` |
-| `run.sessions[]` | `id`, `persona` (null for a baseline), `charter`, `time_box_minutes`, `model`, `status`, and `failure` when `status` is `failed` | `total_tokens`, `duration_ms`, `persona_validated` |
+| `run.sessions[]` | `id`, `persona` (null for a baseline), `charter`, `time_box_minutes` or `request_limit`, `model`, `status`, and `failure` when `status` is `failed` | `total_tokens`, `duration_ms`, `persona_validated` |
 | defect | `title`, `severity`, `description`, `found_by`, `where`, `steps`, `expected`, `actual`, `evidence`, `verification.attempts`, and either `repro` (`kind`, `path`, `run_log`) or `repro_not_possible` | `verification.notes`, `part` |
 | observation | `title`, `found_by`, `experienced`, `why_it_matters`, and `where` in exploratory mode | `evidence`, `part` |
 | requirements finding | `title`, `issue_type`, `found_by`, `question` or `suggested_scenarios`, and either `quote` + `locator` or `gap: true` + `missing` | `r2t_refs`, `suggested_acceptance_criteria`, `part` |
@@ -186,6 +186,7 @@ Field meanings:
 - **`run.isolated`** is false when sessions couldn't run in separate contexts (for example on a host without subagents). The report says so at the top.
 - **`sessions[].status`** is `failed` when a session crashed or didn't return a usable findings file. `failure` says what happened. A failed session's file, if any, is not read, and its findings are not accounted for; the report lists the session as failed so the reader knows that part of the plan wasn't covered.
 - **`sessions[].persona_validated`** is false when the persona has no valid evals (see `persona-template`). It defaults to true. The report marks such a session as run by an unvalidated persona.
+- **`time_box_minutes`** or **`request_limit`** is the limit the session was given. API sessions are limited by requests, because those are what the target's owner agrees to.
 - **`model`** is the model id as the host reports it. If the host only gives an alias, record the alias.
 - **`total_tokens` and `duration_ms`** are best effort. Authoritative cost and time for model comparison come from the eval harness, which measures each run from outside.
 - **`severity`**: `high` blocks a core task, loses or corrupts data, or exposes data or access. `medium` means a core task works only with a workaround, or a non-core task fails. `low` is cosmetic or a minor inconvenience with no data impact.

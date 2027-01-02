@@ -345,6 +345,23 @@ def test_missing_session_entry_field_is_reported(run, field):
     assert _found(_issues(run), "FC-1", f"run.sessions[0].{field}")
 
 
+def test_a_session_can_have_a_request_limit_instead_of_a_time_box(run):
+    entry = run.run["run"]["sessions"][0]
+    del entry["time_box_minutes"]
+    entry["request_limit"] = 60
+    run.write()
+    assert fc.main(["build", str(run.path)]) == 0
+    report = run.report.read_text(encoding="utf-8")
+    first, second = report.split("## Sessions")[1].split(f"### {TESTER}")
+    assert "- Request limit: 60\n" in first and "Time box" not in first
+    assert "- Time box: 20 minutes\n" in second and "Request limit" not in second
+
+
+def test_a_request_limit_that_is_not_a_number_is_reported(run):
+    run.run["run"]["sessions"][0]["request_limit"] = "60"
+    assert _found(_issues(run), "FC-0", "run.sessions[0].request_limit")
+
+
 @pytest.mark.parametrize(
     "records, field",
     [

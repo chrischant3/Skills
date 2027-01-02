@@ -213,7 +213,7 @@ A run against a user story, on a host without subagents, so `isolated` is false 
 | Record | Required | Optional |
 |---|---|---|
 | `run` | `id`, `date`, `mode`, `target.type`, `target.ref`, `isolated`, `inputs`, `test_lead.model`, `sessions` | `context`, `test_lead.total_tokens`, `test_lead.duration_ms` |
-| `run.sessions[]` | `id`, `persona` (null for a baseline), `charter`, `time_box_minutes`, `model`, `status`, and `failure` when `status` is `failed` | `total_tokens`, `duration_ms`, `persona_validated` |
+| `run.sessions[]` | `id`, `persona` (null for a baseline), `charter`, `time_box_minutes` or `request_limit`, `model`, `status`, and `failure` when `status` is `failed` | `total_tokens`, `duration_ms`, `persona_validated` |
 | defect | `title`, `severity`, `description`, `found_by`, `where`, `steps`, `expected`, `actual`, `evidence`, `verification.attempts`, and either `repro` (`kind`, `path`, `run_log`) or `repro_not_possible` | `verification.notes`, `part` |
 | observation | `title`, `found_by`, `experienced`, `why_it_matters`, and `where` in exploratory mode | `evidence`, `part` |
 | requirements finding | `title`, `issue_type`, `found_by`, `question` or `suggested_scenarios`, and either `quote` + `locator` or `gap: true` + `missing` | `r2t_refs`, `suggested_acceptance_criteria`, `part` |
@@ -232,6 +232,7 @@ A run against a user story, on a host without subagents, so `isolated` is false 
 What the fields mean:
 
 - **`isolated`**: false when sessions couldn't run in separate contexts. The report warns at the top.
+- **`time_box_minutes`, `request_limit`**: the limit you gave the session. Record the one you set, and never make one up.
 - **`status`**: `failed` when a session crashed or its file failed `check-session`. Put what happened in `failure`. A failed session's file isn't read and its findings aren't accounted for.
 - **`persona_validated`**: false when the persona has no valid evals. Leave it out otherwise; it defaults to true.
 - **`model`**: the model id as the host reports it, or its alias if that's all the host gives.
