@@ -2,7 +2,7 @@
   "name": "whitney",
   "version": "0.1.0",
   "license": "MIT",
-  "description": "Skills for testing and quality work: turn requirements into tests, check work items are ready and refine them until they are, audit agent rules, verify claims, reproduce defects, analyse defect patterns, assess skills, and develop them eval-first.",
+  "description": "Skills for testing and quality work: turn requirements into tests, check work items are ready and refine them until they are, audit agent rules, verify claims, test running APIs, reproduce defects, analyse defect patterns, assess skills, and develop them eval-first.",
   "skills": [
     "./defect-pattern-analysis",
     "./defect-readiness",
@@ -13,6 +13,7 @@
     "./reproduce-defect",
     "./requirements-to-tests",
     "./rules-audit",
+    "./testzilla",
     "./verifier"
   ]
 }

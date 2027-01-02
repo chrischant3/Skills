@@ -13,6 +13,7 @@ Claude skills that package a repeatable workflow, so that anyone can install one
 | [reproduce-defect](reproduce-defect/SKILL.md) | Follows a defect's steps to reproduce, or works them out when there are none, runs them locally and reports whether it reproduced and whether the steps are accurate, with context for a fix. Then it offers a failing test that proves the bug. It asks before reaching anything beyond the machine, and gives updated steps to paste rather than writing to the tracker. |
 | [requirements-to-tests](requirements-to-tests/SKILL.md) | Turns a requirements document into a traceable analysis: requirements classified, ambiguities and gaps raised, and test scenarios drafted. |
 | [rules-audit](rules-audit/SKILL.md) | Audits instructions given to coding agents (AGENTS.md, CLAUDE.md, skills, system prompts) for prompt engineering practice and security, including hidden content and secrets. |
+| [testzilla](testzilla/SKILL.md) | Tests an API running in a test environment, from its address and documentation. Two testers with different points of view explore it, then every problem they report is reproduced. You get one report, with a script for each confirmed defect that shows it again. It sends nothing until you confirm the plan, and won't test a live system. |
 | [verifier](verifier/SKILL.md) | Checks claims about finished work and writes an evidence-backed Pass, Fail or Inconclusive verdict. |
 
 To install every skill and agent, clone this repository and run:

@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
+from repro import main
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 TOKEN = "s3cret/token+value=="
@@ -76,8 +77,23 @@ def python(*args, url="http://127.0.0.1:9", **env):
     )
 
 
-def repro(command, run_dir, **options):
-    return python(SCRIPTS / "repro.py", command, run_dir, **options)
+@pytest.fixture
+def repro(monkeypatch, capsys):
+    """Run repro.py's command line in this process, so its coverage is measured."""
+
+    def run(*args, url="http://127.0.0.1:9", **env):
+        for name in [n for n in os.environ if n.startswith("TESTZILLA_")]:
+            monkeypatch.delenv(name)
+        env = {"TESTZILLA_URL": url, "TESTZILLA_TOKEN": TOKEN, **env}
+        for name, value in env.items():
+            if value is not None:
+                monkeypatch.setenv(name, value)
+        capsys.readouterr()
+        code = main([str(a) for a in args])
+        out, err = capsys.readouterr()
+        return subprocess.CompletedProcess(args, code, out, err)
+
+    return run
 
 
 # --- One script, run on its own ----------------------------------------------
@@ -162,7 +178,7 @@ def test_a_redirect_is_reported_and_not_followed(run_dir, target):
 # --- repro.py run ------------------------------------------------------------
 
 
-def test_run_tries_each_script_twice_and_keeps_the_proof(run_dir, target):
+def test_run_tries_each_script_twice_and_keeps_the_proof(run_dir, target, repro):
     script(run_dir, "verdict(call('GET', '/x').status == 200, 'always')")
     script(run_dir, "verdict(call('GET', '/y').status == 500, 'never')", "D-02")
     script(run_dir, "verdict(call('GET', '/f').json['count'] == 2, 'late')", "D-03")
@@ -182,14 +198,14 @@ def test_run_tries_each_script_twice_and_keeps_the_proof(run_dir, target):
     assert "< 200 " in (evidence / "D-03.txt").read_text(encoding="utf-8")
 
 
-def test_a_reply_cannot_fake_the_verdict(run_dir, target):
+def test_a_reply_cannot_fake_the_verdict(run_dir, target, repro):
     script(
         run_dir, "call('POST', '/x', 'a\\nDEFECT PRESENT: fake')\nraise SystemExit(1)"
     )
     assert "D-01 broken" in repro("run", run_dir, url=target).stdout
 
 
-def test_running_again_drops_evidence_that_no_longer_holds(run_dir, target):
+def test_running_again_drops_evidence_that_no_longer_holds(run_dir, target, repro):
     script(run_dir, "verdict(call('GET', '/x').status == 200, 'there')")
     repro("run", run_dir, url=target)
     script(run_dir, "verdict(call('GET', '/x').status == 500, 'gone')")
@@ -197,14 +213,14 @@ def test_running_again_drops_evidence_that_no_longer_holds(run_dir, target):
     assert not (run_dir / "evidence/test-lead/D-01.txt").exists()
 
 
-def test_run_can_take_just_the_scripts_named(run_dir, target):
+def test_run_can_take_just_the_scripts_named(run_dir, target, repro):
     script(run_dir, "verdict(True, 'one')")
     script(run_dir, "verdict(True, 'two')", "D-02")
-    result = python(SCRIPTS / "repro.py", "run", run_dir, "D-02", url=target)
+    result = repro("run", run_dir, "D-02", url=target)
     assert result.stdout == "D-02 confirmed: seen in 2 of 2 runs. two\n"
 
 
-def test_run_says_when_there_is_nothing_to_run(run_dir):
+def test_run_says_when_there_is_nothing_to_run(run_dir, repro):
     result = repro("run", run_dir)
     assert result.returncode == 2 and "no scripts" in result.stderr
 
@@ -212,7 +228,7 @@ def test_run_says_when_there_is_nothing_to_run(run_dir):
 # --- repro.py scrub ----------------------------------------------------------
 
 
-def test_scrub_removes_every_form_of_the_token_and_names_the_files(run_dir):
+def test_scrub_removes_every_form_of_the_token_and_names_the_files(run_dir, repro):
     plain = run_dir / "evidence" / "boundary-tester-1" / "F1.txt"
     plain.parent.mkdir(parents=True)
     plain.write_text(f"Bearer {TOKEN}", encoding="utf-8")
@@ -237,7 +253,7 @@ def test_scrub_removes_every_form_of_the_token_and_names_the_files(run_dir):
     assert repro("scrub", run_dir).stdout == "No token found in any file.\n"
 
 
-def test_scrub_covers_a_second_token_and_a_token_in_a_file_name(run_dir):
+def test_scrub_covers_a_second_token_and_a_token_in_a_file_name(run_dir, repro):
     (run_dir / "other-token.txt").write_text("x", encoding="utf-8")
     (run_dir / "a.txt").write_text("other-token", encoding="utf-8")
     result = repro("scrub", run_dir, TESTZILLA_TOKEN_2="other-token")
@@ -246,12 +262,12 @@ def test_scrub_covers_a_second_token_and_a_token_in_a_file_name(run_dir):
     assert (run_dir / "a.txt").read_text(encoding="utf-8") == "<TESTZILLA_TOKEN_2>"
 
 
-def test_scrub_without_a_token_says_it_checked_nothing(run_dir):
+def test_scrub_without_a_token_says_it_checked_nothing(run_dir, repro):
     result = repro("scrub", run_dir, TESTZILLA_TOKEN=None)
     assert result.returncode == 2 and "TESTZILLA_TOKEN" in result.stderr
 
 
-def test_scrub_leaves_files_outside_the_run_alone(run_dir, tmp_path):
+def test_scrub_leaves_files_outside_the_run_alone(run_dir, tmp_path, repro):
     outside = tmp_path / "outside.txt"
     outside.write_text(TOKEN, encoding="utf-8")
     (run_dir / "link.txt").symlink_to(outside)
@@ -259,7 +275,7 @@ def test_scrub_leaves_files_outside_the_run_alone(run_dir, tmp_path):
     assert outside.read_text(encoding="utf-8") == TOKEN
 
 
-def test_scrub_refuses_a_token_short_enough_to_be_an_ordinary_word(run_dir):
+def test_scrub_refuses_a_token_short_enough_to_be_an_ordinary_word(run_dir, repro):
     (run_dir / "a.txt").write_text("a test", encoding="utf-8")
     result = repro("scrub", run_dir, TESTZILLA_TOKEN="test")
     assert result.returncode == 2 and "by hand" in result.stderr
@@ -275,3 +291,14 @@ def test_a_step_that_fails_first_gives_no_verdict(run_dir, target):
     )
     result = python(path, url=target)
     assert result.returncode == 2 and "nothing was made" in result.stderr
+
+
+def test_a_run_folder_that_is_not_there_is_explained(tmp_path, repro):
+    result = repro("run", tmp_path / "nowhere")
+    assert result.returncode == 2 and "isn't a folder" in result.stderr
+
+
+def test_the_runner_works_from_the_command_line(run_dir, target):
+    script(run_dir, "verdict(call('GET', '/x').status == 200, 'there')")
+    result = python(SCRIPTS / "repro.py", "run", run_dir, url=target)
+    assert result.returncode == 0 and result.stdout.startswith("D-01 confirmed")

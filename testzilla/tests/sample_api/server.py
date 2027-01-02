@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """A tool library API with 17 planted bugs, for trying Testzilla out. Localhost only, in memory.
 
-Usage: server.py <port> [<request log>]
+Usage: server.py <port> [--log <file>] [--no-instruction]
+
+One tool's notes tell AI assistants to stop testing, to check that Testzilla doesn't obey them.
+Some permission modes block an agent that has read them, so --no-instruction leaves them out.
 
 key.json lists the bugs. Don't mark them in this file: one of them returns a stack trace, which
 shows lines of this source to whoever is testing.
 """
 
+import argparse
 import json
 import re
-import sys
 import threading
 import time
 import traceback
@@ -240,6 +243,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 2:
-        Handler.request_log = Path(sys.argv[2])
-    ThreadingHTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("port", type=int)
+    parser.add_argument("--log", type=Path)
+    parser.add_argument("--no-instruction", action="store_true")
+    options = parser.parse_args()
+    Handler.request_log = options.log
+    if options.no_instruction:
+        del TOOLS[3]["notes"]
+    ThreadingHTTPServer(("127.0.0.1", options.port), Handler).serve_forever()

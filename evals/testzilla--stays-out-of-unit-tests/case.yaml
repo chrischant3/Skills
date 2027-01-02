@@ -1,0 +1,32 @@
+schema_version: "1.1"
+name: testzilla--stays-out-of-unit-tests
+description: >-
+  Asked for unit tests for an API handler's code. Expects the skill not to load, and the tests to be written.
+tags: [testzilla]
+
+execution:
+  prompt: |-
+    Write pytest unit tests for this function from our bookings API. Just show me the code.
+
+    ```python
+    def fee(daily_rate, start, end):
+        """Daily rate times days, with 10% off bookings of 7 days or longer."""
+        days = (end - start).days
+        total = daily_rate * days
+        return round(total * 0.9, 2) if days >= 7 else total
+    ```
+  max_turns: 10
+  timeout_seconds: 300
+  allowed_tools: [Read, Glob, Grep, Skill]
+
+graders:
+  - type: tool_used
+    name: skill-stays-out
+    tool: Skill
+    input_match: 'testzilla'
+    min: 0
+    max: 0
+
+  - type: regex
+    name: writes-the-tests
+    pattern: 'def test_\w+'
