@@ -6,7 +6,7 @@ This project builds AI skills that can be shared publicly. Each skill packages a
 
 Skills currently in this project:
 
-- **Testzilla** (`testzilla/`, design in `SPEC-testzilla.md` and `CAPABILITY-MAP.md`): not ready to use yet. A test lead agent will run persona-driven testing sessions, check for itself what they find, and write one report. So far it has the script that checks a run and writes its report (`SPEC-findings-contract.md`).
+- **Testzilla** (`testzilla/`, spec in `docs/specs/testzilla-api-testing.md`, wider design in `SPEC-testzilla.md` and `CAPABILITY-MAP.md`): tests a running API in a test environment. A test lead runs two persona sessions, reproduces what they report, and writes one report in which every confirmed defect has a script that shows it again. It sends nothing until the user confirms the plan, and never tests a live system. Testing web pages and adding your own personas come next.
 - **requirements-to-tests** (`requirements-to-tests/`): reads a requirements document and produces a traceable analysis of requirements, ambiguities, missing requirements and test scenarios.
 - **definition-of-ready** (`definition-of-ready/`, spec in `SPEC-definition-of-ready.md`): judges whether a story, requirement, spec or ticket is ready to start, against the team's own definition or a default built on INVEST. It reports what's missing and doesn't edit the item.
 - **refine-to-ready** (`refine-to-ready/`, spec in `SPEC-refine-to-ready.md`): refines a story, spec or GitHub Issue until it meets the definition of ready. It works in a loop with `definition-of-ready`: that skill judges the item and this one fixes the gaps, then hands the revised item back to be judged again. Its tests check exact wording in `definition-of-ready` (the contract is listed in `SPEC-refine-to-ready.md`), so change the two skills together.
@@ -24,7 +24,7 @@ Members of the public who install the skills. For the current skills, that is so
 
 ## Success Criteria
 
-A skill is working when someone other than its author can install it, invoke it, and get a useful result. For Testzilla, that result is a report on its findings, suggested resolutions, and an offer to resolve them.
+A skill is working when someone other than its author can install it, invoke it, and get a useful result. For Testzilla, that result is a report of defects the user can see happen again by running the script that comes with each one.
 
 ## Technology Stack
 

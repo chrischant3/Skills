@@ -25,7 +25,11 @@ Targets: **code** (read-only), **browser** and **API**. Modes: **code review**, 
 | `persona-validation` | command | Run the evals for a user's own (possibly private) personas and report pass/fail for selection, non-selection, expected findings and in-character behaviour | `eval-harness`, `persona-template` | not yet written |
 | `model-comparison` | command | Run personas and agents across several models; report accuracy, cost and time; recommend the cheapest model that meets a user-set threshold; save the choices as default configuration | `eval-harness` | not yet written |
 
-Build order, code slice first:
+**Changed on 2027-01-02: API testing comes first.** The first slice is [docs/specs/testzilla-api-testing.md](docs/specs/testzilla-api-testing.md): a whole run against an API, small enough to ship on its own. A trial on a sample API found all 17 of its planted bugs with two personas. In a trial of requirements testing, the existing `requirements-to-tests` skill had already covered nearly everything the personas found, so that mode is dropped for now.
+
+In that slice, the `orchestrator` is `testzilla/SKILL.md`, `exploratory-session` is `testzilla/references/session-brief.md`, `api-adapter` is `testzilla/scripts/api_repro.py` and `repro.py`, and the personas are in `testzilla/personas/`. Next come browser testing, then people's own personas (`persona-template`). Code review and the rest keep the order below.
+
+Original build order, code slice first:
 
 1. `findings-contract` and `persona-template` extended for code, and `change-scope`
 2. `exploratory-session` (code and requirement targets)

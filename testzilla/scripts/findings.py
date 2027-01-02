@@ -468,7 +468,8 @@ def _check_session_entry(
                 f"Must be '{owner}', a hyphen and a number, such as '{owner}-1'.",
             )
     check.text(entry, "charter", path)
-    check.field(entry, "time_box_minutes", path, int)
+    by_requests = check.field(entry, "request_limit", path, int, required=False)
+    check.field(entry, "time_box_minutes", path, int, required=by_requests is None)
     check.text(entry, "model", path)
     if check.choice(entry, "status", path, SESSION_STATUSES) == "failed":
         check.text(entry, "failure", path)
@@ -837,11 +838,11 @@ def _check_accounting(
                 if not isinstance(ref, str):
                     continue  # Reported as FC-0 by text_list.
                 if ref == "test-lead":
-                    if name != "defects":
+                    if name not in ("defects", "observations"):
                         check.error(
                             "FC-4",
                             where,
-                            "Only a defect can be found by the test lead.",
+                            "Only a defect or an observation can be found by the test lead.",
                         )
                 elif ref not in raw:
                     check.error(
@@ -1128,7 +1129,8 @@ def _observations_section(
     lines = ["## Observations", ""]
     if not observations:
         return lines + ["None.", ""]
-    for persona in dict.fromkeys(personas.values()):  # Run order, without repeats.
+    # Run order, without repeats, then what the test lead saw while checking something else.
+    for persona in [*dict.fromkeys(personas.values()), "test-lead"]:
         mine = [
             o for o in observations if persona in _personas_of(o["found_by"], personas)
         ]
@@ -1190,9 +1192,10 @@ def _evidence_lines(items: list[dict], label: str) -> list[str]:
 
 def _personas_of(found_by: list[str], personas: dict[str, str]) -> list[str]:
     return [
-        personas.get(re.sub(r"-F[0-9]+$", "", ref), "unknown")
+        "test-lead"
+        if ref == "test-lead"
+        else personas.get(re.sub(r"-F[0-9]+$", "", ref), "unknown")
         for ref in found_by
-        if ref != "test-lead"
     ]
 
 
@@ -1221,7 +1224,10 @@ def _sessions_section(block: dict, sessions: dict[str, dict]) -> list[str]:
         persona = _text(entry["persona"]) if entry.get("persona") else "none (baseline)"
         lines.append(f"- Persona: {persona}{unvalidated}")
         lines.append(f"- Charter: {_text(entry['charter'])}")
-        lines.append(f"- Time box: {entry['time_box_minutes']} minutes")
+        if entry.get("time_box_minutes") is not None:
+            lines.append(f"- Time box: {entry['time_box_minutes']} minutes")
+        if entry.get("request_limit") is not None:
+            lines.append(f"- Request limit: {entry['request_limit']}")
         lines.append(f"- Model: {_text(entry['model'])}")
         if entry["status"] == "failed":
             lines.append(f"- Status: failed. {_text(entry['failure'])}")
